@@ -43,3 +43,11 @@ next-env.d.ts
 
 # Assignment Guide
 Assignment-1.pdf
+# keep the env template
+!.env.example
+
+# local Chroma vector store data
+/.chroma/
+
+# uploaded files (local storage)
+/uploads/
