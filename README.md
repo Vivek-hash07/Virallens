@@ -180,14 +180,77 @@ document" opens a reader that scrolls to and highlights the quoted text.
 6. **Prompt injection inside documents.** Passages are flagged and treated
    as data, and answers must be backed by quotes, but this is an open problem.
 
-## Deploying
+## Deploying (Railway)
 
-The app is a single long-running Node process (Express serving the API, Next
-rendering pages) with a local disk, a background ingestion queue and Chroma.
-Run it on a host that runs a container or Node process with a persistent
-disk (Railway, Render, Fly.io, a VM), with hosted Postgres. Vercel's
-serverless model doesn't fit as is: it runs Next on its own and never starts
-the Express server, and it has no persistent disk or background workers.
+The app is one long-running Node process (Express for the API, Next.js for
+pages) plus Chroma. It keeps uploaded originals and the Chroma index on disk.
+The [Dockerfile](Dockerfile) packages it all into one image, and
+[railway.json](railway.json) tells Railway to build that image, check
+`/api/health` before switching traffic to a new deploy, and restart on crash.
+
+Run **one instance**: the ingestion queue runs inside the process, and files
+live on the attached volume.
+
+### Steps
+
+1. **Push the repo to GitHub.** It must include `Dockerfile`,
+   `docker/entrypoint.sh`, `.dockerignore` and `railway.json`.
+2. **Create the project.** At [railway.com](https://railway.com), sign in with
+   GitHub, then *New Project → Deploy from GitHub repo* and pick the repo.
+   Railway builds the Dockerfile. This first deploy fails its health check:
+   there's no database yet.
+3. **Add Postgres.** On the project canvas: *Create → Database → PostgreSQL*.
+   Optionally add *Redis* the same way. The app works without it.
+4. **Attach a volume to the app service.** Right-click the service → *Attach
+   volume*, mount path **`/app/data`**.
+5. **Make it public.** App service → *Settings → Networking → Generate
+   Domain*. When asked for the port, enter **3000**.
+6. **Set the variables.** App service → *Variables*. Railway fills in the
+   `${{…}}` references for you.
+
+   | Variable | Value |
+   | --- | --- |
+   | `PORT` | `3000` |
+   | `APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+   | `OPENROUTER_API_KEY` | your key |
+   | `REDIS_URL` (optional) | `${{Redis.REDIS_URL}}` |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (optional) | from Google Cloud Console |
+
+7. **Deploy.** Apply the staged changes (Railway shows a *Deploy* button).
+   The build takes a few minutes. On start, the app runs the database
+   migrations. The deploy goes live once `/api/health` returns 200.
+8. **Check it.** Open `https://<your-domain>/api/health`. You should see
+   `{"ok":true,"database":true,"vectorStore":true,…}`. Then open the domain,
+   sign up and upload a document.
+
+For Google sign-in, add `https://<your-domain>/api/auth/google/callback` to
+the OAuth client's authorized redirect URIs.
+
+**Updating:** every push to the default branch redeploys. Data in Postgres
+and on the volume is kept. With a volume attached, Railway stops the old
+container before starting the new one, so a deploy means a short downtime.
+
+### Troubleshooting
+
+- **The health check fails:** open the deployment's logs.
+  `"database": false` means `DATABASE_URL` is missing or wrong.
+- **"Cross-origin request blocked" on every upload or message:** `APP_URL`
+  doesn't exactly match the address in the browser (including `https://`).
+- **The service restarts on very large PDFs:** the container ran out of
+  memory. Raise its memory limit in the service settings.
+
+### Other hosts
+
+The same image runs anywhere that offers a container and a persistent volume
+at `/app/data` (Render, Fly.io, or a VM: `docker build -t virallens .` and
+`docker run -p 3000:3000 --env-file .env.production -v virallens-data:/app/data virallens`
+behind an HTTPS proxy).
+
+**Not Vercel:** Vercel runs only the Next.js part and never starts the
+Express server in [server/index.ts](server/index.ts), so the `/api` backend
+would be missing. It also has no persistent disk, and its functions stop when
+a response ends, which would halt background ingestion.
 
 ---
 
