@@ -1,5 +1,12 @@
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import type { ParsedDocument } from "./parsers";
+import {
+  cellCount,
+  continuesTable,
+  isSeparatorRow,
+  isTableRow,
+  type TableHeader,
+} from "./parsers/markdown-table";
 
 export type Chunk = {
   chunkIndex: number;
@@ -21,7 +28,6 @@ const CHUNK_OVERLAP = 200;
 const MIN_CHUNK_CHARS = 25;
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
-const TABLE_SEPARATOR = /^\|(\s*:?-+:?\s*\|)+\s*$/;
 
 export async function chunkDocument(
   parsed: ParsedDocument,
@@ -41,9 +47,12 @@ export async function chunkDocument(
   // Carried across sections, so a PDF page with no heading inherits the
   // last heading from an earlier page.
   let carriedHeading: string | null = null;
+  // Likewise a table that runs off the bottom of one page: its header is
+  // re-attached to the rows that continue on the next page.
+  let carriedTable: TableHeader | null = null;
 
   for (const section of parsed.sections) {
-    const source = new SourceText(section.text);
+    const source: SourceText = new SourceText(section.text, carriedTable);
     const pieces = await splitter.splitText(section.text);
 
     let searchFrom = 0;
@@ -65,6 +74,7 @@ export async function chunkDocument(
     }
 
     carriedHeading = source.lastHeading() ?? carriedHeading;
+    carriedTable = source.trailingTable();
   }
 
   return chunks;
@@ -86,8 +96,13 @@ function buildEmbedText(
 class SourceText {
   private readonly lines: string[];
   private readonly lineStarts: number[];
+  /** Set when the section starts by continuing the previous page's table. */
+  private readonly continuation: { start: number; header: TableHeader } | null;
 
-  constructor(private readonly text: string) {
+  constructor(
+    private readonly text: string,
+    carriedTable: TableHeader | null,
+  ) {
     this.lines = text.split("\n");
     this.lineStarts = [];
     let position = 0;
@@ -95,6 +110,14 @@ class SourceText {
       this.lineStarts.push(position);
       position += line.length + 1;
     }
+
+    const start = this.lines.findIndex((line) => line.trim() !== "");
+    this.continuation =
+      start !== -1 &&
+      !isSeparatorRow(this.lines[start + 1] ?? "") &&
+      continuesTable(this.lines[start], carriedTable)
+        ? { start, header: carriedTable! }
+        : null;
   }
 
   /** Best-effort character offset of a chunk in the source. */
@@ -128,23 +151,51 @@ class SourceText {
     return this.headingAt(this.text.length);
   }
 
+  /** First line of the table that contains line `index`. */
+  private tableStart(index: number): number {
+    let first = index;
+    while (first > 0 && isTableRow(this.lines[first - 1])) first--;
+    return first;
+  }
+
+  /** Header row (and separator) of the table starting at line `first`. */
+  private headerOf(first: number): string[] {
+    if (this.continuation?.start === first) return this.continuation.header.lines;
+    const header = [this.lines[first]];
+    if (isSeparatorRow(this.lines[first + 1] ?? "")) header.push(this.lines[first + 1]);
+    return header;
+  }
+
   /**
-   * If the chunk starts partway through a Markdown table, prepend that
-   * table's header row (and separator), so the rows keep their column names.
+   * If the chunk starts partway through a Markdown table, or with rows that
+   * continue the previous page's table, prepend that table's header row
+   * (and separator), so the rows keep their column names.
    */
   withTableHeader(piece: string, offset: number): string {
-    if (!piece.trimStart().startsWith("|")) return piece;
+    const body = piece.trimStart();
+    if (!isTableRow(body)) return piece;
 
     const startLine = this.lineIndexAt(offset);
-    let first = startLine;
-    while (first > 0 && this.lines[first - 1].startsWith("|")) first--;
-    if (first === startLine) return piece; // the chunk already starts at the header
+    const first = this.tableStart(startLine);
+    const continuation = this.continuation?.start === first;
+    if (first === startLine && !continuation) return piece; // starts at its own header
 
-    const header = [this.lines[first]];
-    if (TABLE_SEPARATOR.test(this.lines[first + 1] ?? "")) {
-      header.push(this.lines[first + 1]);
-    }
-    if (piece.trimStart().startsWith(header[0])) return piece;
-    return `${header.join("\n")}\n${piece.trimStart()}`;
+    const header = this.headerOf(first);
+    if (body.startsWith(header[0])) return piece;
+    // Don't repeat a separator row the chunk happens to start with.
+    const rows = isSeparatorRow(body.split("\n", 1)[0])
+      ? body.slice(body.indexOf("\n") + 1)
+      : body;
+    return `${header.join("\n")}\n${rows}`;
+  }
+
+  /** The header of the table this section ends with, if it ends with one. */
+  trailingTable(): TableHeader | null {
+    const last = this.lines.findLastIndex((line) => line.trim() !== "");
+    if (last === -1 || !isTableRow(this.lines[last])) return null;
+    const first = this.tableStart(last);
+    if (this.continuation?.start === first) return this.continuation.header;
+    const header = this.headerOf(first);
+    return { lines: header, columns: cellCount(header[0]) };
   }
 }

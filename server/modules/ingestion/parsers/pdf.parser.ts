@@ -1,33 +1,22 @@
 import { extractTextItems, getDocumentProxy } from "unpdf";
 import { IngestionError, type ParsedDocument } from "./parser.types";
+import { bodyFontSize, layoutPage, type TextItem } from "./pdf-layout";
+import { removePageFurniture } from "./pdf-page-furniture";
+import { markTableHeaders } from "./pdf-tables";
 
-type TextItem = {
-  str: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  fontSize: number;
-};
-
-type Line = { y: number; fontSize: number; items: TextItem[] };
-
-// Gaps wider than this many font-sizes between two items on one line are
-// treated as column boundaries (table cells), not word spaces.
-const COLUMN_GAP_EM = 1.2;
-const WORD_GAP_EM = 0.12;
 // Below this many characters per page on average, we assume a scanned PDF.
 const MIN_CHARS_PER_PAGE = 20;
 
 /**
- * Layout-aware PDF text extraction.
+ * Layout-aware PDF text extraction, one section per page:
+ *  1. each page's text items become lines: table rows, headings and
+ *     paragraphs, with two-column pages put in reading order (pdf-layout),
+ *  2. running headers and footers are removed (pdf-page-furniture),
+ *  3. table rows become GFM tables, and a table continuing from the
+ *     previous page is recognized as such (pdf-tables).
  *
- * A plain text dump loses table structure: cells run together and rows
- * blur. Instead we rebuild lines from each text item's position, and split a
- * line into cells wherever there's a wide horizontal gap. Lines with two or
- * more cells are emitted as Markdown table rows (`| a | b | c |`), so a
- * table row stays one row of text with its values in order. That's what
- * lets retrieval and the LLM read "Q3 | 1,240 | 12%" correctly.
+ * The document reader re-parses originals with this same function, so the
+ * text it shows matches the citation excerpts exactly.
  */
 export async function parsePdf(data: Buffer): Promise<ParsedDocument> {
   let pdf;
@@ -44,92 +33,25 @@ export async function parsePdf(data: Buffer): Promise<ParsedDocument> {
   }
 
   const { totalPages, items } = await extractTextItems(pdf);
+  const pageItems = items as TextItem[][];
 
-  const sections = items.map((pageItems, index) => ({
-    page: index + 1,
-    text: layoutPage(pageItems as TextItem[]),
-  }));
-
-  const totalChars = sections.reduce((sum, s) => sum + s.text.length, 0);
+  const totalChars = pageItems
+    .flat()
+    .reduce((sum, item) => sum + item.str.trim().length, 0);
   if (totalChars < MIN_CHARS_PER_PAGE * Math.max(totalPages, 1)) {
     throw new IngestionError(
       "This PDF has no selectable text. It looks like a scan or images of text. Scanned documents aren't supported yet.",
     );
   }
 
-  return {
-    sections: sections.filter((s) => s.text.trim().length > 0),
-    pageCount: totalPages,
-    markdown: true,
-  };
-}
+  const bodySize = bodyFontSize(pageItems);
+  const pages = markTableHeaders(
+    removePageFurniture(pageItems.map((page) => layoutPage(page, bodySize))),
+  );
 
-function layoutPage(rawItems: TextItem[]): string {
-  const items = rawItems.filter((item) => item.str.trim().length > 0);
-  if (items.length === 0) return "";
+  const sections = pages
+    .map((lines, index) => ({ page: index + 1, text: lines.join("\n").trim() }))
+    .filter((section) => section.text.length > 0);
 
-  // PDF y grows upwards, so sort top-to-bottom, then left-to-right.
-  items.sort((a, b) => b.y - a.y || a.x - b.x);
-
-  const lines: Line[] = [];
-  for (const item of items) {
-    const fontSize = item.fontSize || item.height || 10;
-    const line = lines.at(-1);
-    if (line && Math.abs(line.y - item.y) <= Math.max(2, fontSize * 0.4)) {
-      line.items.push(item);
-    } else {
-      lines.push({ y: item.y, fontSize, items: [item] });
-    }
-  }
-
-  const output: string[] = [];
-  let previous: Line | undefined;
-  for (const line of lines) {
-    line.items.sort((a, b) => a.x - b.x);
-    const cells = splitIntoCells(line);
-
-    // Larger vertical gaps start a new paragraph.
-    if (previous && previous.y - line.y > previous.fontSize * 1.9) {
-      output.push("");
-    }
-
-    output.push(
-      cells.length > 1
-        ? `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`
-        : cells[0],
-    );
-    previous = line;
-  }
-
-  return output
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function splitIntoCells(line: Line): string[] {
-  const cells: string[] = [];
-  let current = "";
-  let prev: TextItem | undefined;
-
-  for (const item of line.items) {
-    if (prev) {
-      const gap = item.x - (prev.x + prev.width);
-      const em = line.fontSize;
-      if (gap > em * COLUMN_GAP_EM) {
-        cells.push(current.trim());
-        current = "";
-      } else if (
-        gap > em * WORD_GAP_EM &&
-        !current.endsWith(" ") &&
-        !item.str.startsWith(" ")
-      ) {
-        current += " ";
-      }
-    }
-    current += item.str;
-    prev = item;
-  }
-  cells.push(current.trim());
-  return cells.filter((cell) => cell.length > 0);
+  return { sections, pageCount: totalPages, markdown: true };
 }

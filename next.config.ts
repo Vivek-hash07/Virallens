@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Don't let `next dev` write its managed blocks into AGENTS.md. The
+  // project's own agent guide lives there.
+  agentRules: false,
   experimental: {
-    agentFeedback: true,
+    agentFeedback: false,
+    agentUpgrade: false,
   },
   cacheComponents: true,
   partialPrefetching: true,

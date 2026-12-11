@@ -16,7 +16,7 @@
     "lint": "eslint",
     "predev": "npm run services:up",
     "prestart": "npm run services:up",
-    "services:up": "docker compose up -d --wait redis || echo '\\n[warn] Could not start Redis (is Docker running?). Chat memory will fall back to Postgres.\\n'",
+    "services:up": "docker compose up -d --wait || echo '\\n[warn] Could not start Postgres and Redis with Docker (is Docker running?). The app needs a reachable DATABASE_URL; without Redis, chat memory falls back to Postgres.\\n'",
     "services:down": "docker compose down"
   },
   "dependencies": {
