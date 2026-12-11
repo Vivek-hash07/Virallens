@@ -10,12 +10,17 @@
     "start": "concurrently -k -n chroma,app -c magenta,cyan \"npm:chroma\" \"npm:start:app\"",
     "start:app": "NODE_ENV=production tsx server/index.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "tsx server/db/migrate.cli.ts",
     "db:studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint"
+    "lint": "eslint",
+    "predev": "npm run services:up",
+    "prestart": "npm run services:up",
+    "services:up": "docker compose up -d --wait redis || echo '\\n[warn] Could not start Redis (is Docker running?). Chat memory will fall back to Postgres.\\n'",
+    "services:down": "docker compose down"
   },
   "dependencies": {
+    "@joplin/turndown-plugin-gfm": "^1.0.71",
     "@langchain/community": "^1.1.29",
     "@langchain/core": "^1.5.4",
     "@langchain/langgraph": "^1.7.8",
@@ -30,6 +35,8 @@
     "express-rate-limit": "^8.7.6",
     "langchain": "^1.6.11",
     "langsmith": "^0.14.6",
+    "lucide-react": "^1.89.0",
+    "mammoth": "^1.13.1",
     "multer": "^2.5.0",
     "next": "16.5.1",
     "pg": "^8.23.1",
@@ -37,7 +44,11 @@
     "pino-http": "^11.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "redis": "^6.4.0",
+    "swr": "^2.5.1",
     "tsx": "^4.23.15",
+    "turndown": "^7.2.5",
+    "unpdf": "^3.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -49,6 +60,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/turndown": "^5.0.6",
     "concurrently": "^10.1.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",

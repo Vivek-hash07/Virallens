@@ -35,6 +35,15 @@ const envSchema = z.object({
   CHROMA_URL: z.url().default("http://localhost:8000"),
   CHROMA_COLLECTION: z.string().default("document_chunks"),
 
+  // Chat memory cache (Redis from docker-compose; Postgres is the source of truth)
+  REDIS_URL: z.string().default("redis://localhost:6380"),
+  CHAT_MEMORY_WINDOW: z.coerce.number().int().positive().default(20),
+
+  // Uploads and ingestion
+  UPLOAD_DIR: z.string().default("./uploads"),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(25),
+  INGESTION_CONCURRENCY: z.coerce.number().int().positive().default(2),
+
   // Observability
   LANGSMITH_API_KEY: z.string().optional(),
   LANGSMITH_PROJECT: z.string().default("virallens"),

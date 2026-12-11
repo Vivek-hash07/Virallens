@@ -3,6 +3,9 @@ import next from "next";
 import { configureTracing } from "./ai/tracing";
 import { env, isGoogleAuthConfigured, isProduction } from "./config/env";
 import { pool } from "./db/client";
+import { runMigrations } from "./db/migrate";
+import { connectRedis, redis } from "./db/redis";
+import { resumeUnfinishedIngestions } from "./modules/ingestion/ingestion.queue";
 import { getLogger, logger } from "./lib/logger";
 import { checkHealth } from "./modules/health/health.service";
 import { createApp } from "./app";
@@ -27,6 +30,11 @@ async function main() {
     { env: env.NODE_ENV, logLevel: logger.level },
     "starting server",
   );
+
+  // Bring the schema up to date before serving anything (no-op when current).
+  await runMigrations();
+  // Don't await: Redis is optional and reconnects in the background.
+  void connectRedis();
 
   const nextApp = next({ dev: !isProduction, port: env.PORT });
   const handle = nextApp.getRequestHandler();
@@ -72,12 +80,19 @@ async function main() {
       );
     }
     void checkDependencies();
+    // Pick up uploads interrupted by a restart.
+    void resumeUnfinishedIngestions().catch((err) =>
+      log.error({ err }, "failed to resume unfinished ingestions"),
+    );
   });
 
   const shutdown = (signal: string) => {
     log.info({ signal }, "shutting down");
     server.close(() => {
-      void pool.end().finally(() => {
+      void Promise.allSettled([
+        pool.end(),
+        redis.isOpen ? redis.quit() : Promise.resolve(),
+      ]).finally(() => {
         log.info("shutdown complete");
         process.exit(0);
       });
@@ -89,9 +104,9 @@ async function main() {
 
 /** Startup check, so a broken DATABASE_URL or a stopped Chroma shows up immediately. */
 async function checkDependencies() {
-  const { ok, database, vectorStore } = await checkHealth();
+  const { ok, database, vectorStore, cache } = await checkHealth();
   if (ok) {
-    log.info("dependencies OK (Postgres, Chroma)");
+    log.info({ redis: cache }, "dependencies OK (Postgres, Chroma)");
   } else {
     log.error(
       { database, vectorStore },

@@ -1,0 +1,18 @@
+# Local infrastructure. Postgres is hosted (DATABASE_URL), and Chroma runs
+# through `npm run chroma`.
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: virallens-redis
+    # Redis is a cache for chat memory. Postgres is the source of truth, so
+    # persistence is off: a restart just means a cold cache.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    # Host port 6380, so it does not clash with other local Redis instances.
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
