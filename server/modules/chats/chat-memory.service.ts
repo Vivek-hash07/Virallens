@@ -1,6 +1,6 @@
 import { AIMessage, HumanMessage, type BaseMessage } from "@langchain/core/messages";
 import { env } from "../../config/env";
-import type { MessageCitation, MessageRole } from "../../db/schema";
+import type { MessageCitation, MessageMetadata, MessageRole } from "../../db/schema";
 import { isRedisReady, redis } from "../../db/redis";
 import { getLogger } from "../../lib/logger";
 import { insertMessage, listMessages } from "./chats.repository";
@@ -57,6 +57,7 @@ export async function appendMessage(input: {
   role: MessageRole;
   content: string;
   citations?: MessageCitation[] | null;
+  metadata?: MessageMetadata | null;
 }): Promise<PublicMessage> {
   const message = toPublicMessage(await insertMessage(input));
 

@@ -78,7 +78,9 @@ These come straight from user research. Every change must preserve them.
 | Vector store   | Chroma, run locally by `chroma run` (from the `chromadb` npm package) |
 | LLM            | OpenRouter via `@langchain/openrouter` (`ChatOpenRouter`)      |
 | Embeddings     | OpenRouter via `@langchain/openai` `OpenAIEmbeddings` + baseURL |
-| Orchestration  | LangChain + LangGraph                                          |
+| Orchestration  | LangChain `createAgent` + middleware (answering), LangGraph `StateGraph` (ingestion) |
+| Guardrails     | LangChain middleware: custom input/output guardrails (`createMiddleware`), built-in `piiMiddleware`, `modelCallLimitMiddleware`, `modelRetryMiddleware` |
+| Answer UI      | SSE streaming, `react-markdown` + `remark-gfm` (raw HTML disabled) |
 | Observability  | LangSmith (auto-on when `LANGSMITH_API_KEY` is set)            |
 | Auth           | Hand-written: email/password (scrypt) + Google OAuth (PKCE), DB sessions. **No NextAuth/Auth.js or other auth libraries.** |
 | Validation     | zod v4 (request bodies, env config)                            |
@@ -143,9 +145,63 @@ every other request is passed to Next.js's request handler.
 page (-1 = no pages), heading }`. Only `ingestion/chunk-index.ts` writes to
 or deletes from Chroma.
 
-**Retrieval (to build next) MUST filter by `userId` AND restrict `versionId`
-to the user's current version ids, read from Postgres at query time.** That
-way a stale chunk can never surface, even if a cleanup failed.
+**Retrieval filters by `userId` AND `versionId $in` the current version ids
+of the in-scope documents, read from Postgres at question time**
+(`answering/retrieval.service.ts`), and re-checks the filter on the results.
+A stale chunk can never surface, even if a cleanup failed.
+
+### Answering (`server/modules/answering/`)
+
+`POST /api/chats/:id/messages` streams Server-Sent Events:
+`user_message → status* (checking | searching | writing | verifying) →
+title? → assistant_message → done` (or `error`). Flow in
+`chats.service.sendMessage`: PII scrub → store question → title (in
+parallel) → `answerQuestion` → store answer.
+
+`answer-agent.ts` builds a `createAgent` per question, bound to that
+question's `AnswerRunContext` (no shared state between users):
+- **Tool** `search_documents`: the only way to read documents. Gives
+  passages run-local ids S1, S2, … and records them in `ctx.sources`
+  exactly as the model saw them (PII-masked). Passages matching the
+  injection patterns are flagged, and the model is warned they are data.
+- **responseFormat** `toolStrategy(answerDraftSchema)`: zod
+  `{ outcome: answered|not_found|clarify, answer (with [S#] markers),
+  citations: [{ sourceId, quote }] }`.
+- **Middleware, in order:** InputGuardrail → piiMiddleware ×4 →
+  modelCallLimit (6 per question) → modelRetry (2) → OutputGuardrail.
+- Context = the user's **earlier questions only**, never earlier answers.
+  Old answers may hold facts from deleted or superseded documents.
+- `recursionLimit: 100`: it counts graph nodes (about 12 middleware nodes
+  per step), not model calls.
+
+### Guardrails (`server/modules/guardrails/`)
+
+- **Input** (`input-guard.middleware.ts`, `beforeAgent`): pattern check
+  (`injection.patterns.ts`), then an LLM classifier (zod):
+  `question | small_talk | prompt_injection | harmful | out_of_scope`.
+  Anything other than a question ends the run (`jumpTo: "end"`) with a FIXED
+  reply. Fails open. Factual questions are always `question`, even when
+  unlikely to be answerable: retrieval reports not_found. Over-blocking real
+  questions is worse than a not_found.
+- **PII** (`pii.rules.ts` is the single source of rules): card numbers
+  (masked, last 4), SSNs, IBANs, API keys/secrets. Emails, names and URLs
+  are deliberately NOT redacted (they're search terms). Applied (1) to the
+  question before it is stored (`scrubUserInput`, metadata.piiRedacted shown
+  in the UI), (2) as LangChain `piiMiddleware` on input, tool results and
+  output, (3) on displayed answers and excerpts (`maskPii`).
+- **Output** (`output-guard.middleware.ts`, `afterAgent` → `verifyDraft`):
+  (a) each quote must appear in its retrieved passage (`citation-check.ts`,
+  normalized or ≥90% token match), otherwise it's dropped; (b) markers are
+  renumbered to [1], [2], …; (c) zero verified citations means outcome
+  `unverified`; (d) LLM groundedness judge over the full cited passages:
+  not `supported` means `unverified`; (e) PII masking.
+- Business rules: 20 questions per 5 min per user
+  (`chatMessageRateLimiter`), 4000-char questions, ≤4 searches and ≤6 model
+  calls per question, 90s timeout, blocked chats get a neutral title.
+- `messages.metadata.outcome` is `answered | not_found | unverified |
+  clarify | blocked | small_talk | no_documents | source_deleted | error`.
+  The UI styles each one.
+- Set `GUARDRAIL_MODEL` to run the classifier and judge on a cheaper model.
 
 ### Chats: scope and titles
 
@@ -179,8 +235,9 @@ Postgres. Deleting a chat also deletes its Redis key.
 
 Deleting a document runs: Chroma chunks first (if that fails, the whole
 delete fails with 503 so it can be retried), then DB rows (versions
-cascade), then stored files. When answering lands, citations stored in
-`messages.citations` that reference a deleted document must be scrubbed too.
+cascade), then stored files, then **answers that cited it**: their content
+and citations are replaced (outcome `source_deleted`,
+`scrubAnswersCitingDocument`) and those chats' Redis memory is cleared.
 
 ## Folder structure
 
@@ -328,8 +385,11 @@ types are missing.
 
 Don't use `drizzle-kit migrate`: it hangs before connecting to Prisma
 Postgres. Use `npm run db:migrate`. Startup migrations retry 4 times with
-backoff, and the pg pool has a 10s connect timeout, because the hosted DB
-connection can be flaky.
+backoff. The pg pool has a 10s connect timeout, a 20s client query timeout,
+and server-side `statement_timeout` (15s) and
+`idle_in_transaction_session_timeout` (20s), because the hosted DB link can
+drop responses. Without these limits, a lost response left a transaction
+holding locks and hung requests.
 
 ## Rules for agents
 

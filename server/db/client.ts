@@ -11,6 +11,13 @@ export const pool = new Pool({
   // Fail fast on a dead network, instead of waiting on the OS TCP timeout.
   connectionTimeoutMillis: 10_000,
   idleTimeoutMillis: 30_000,
+  // A query whose response is lost (flaky link to a hosted DB) must not hang
+  // a request forever: give up client-side after 20s.
+  query_timeout: 20_000,
+  // Server-side limits, so an abandoned session can't hold locks: kill slow
+  // statements, and end sessions left idle inside a transaction.
+  statement_timeout: 15_000,
+  idle_in_transaction_session_timeout: 20_000,
 });
 
 // Without this listener, an idle client losing its connection (e.g. Neon

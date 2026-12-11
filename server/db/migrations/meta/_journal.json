@@ -22,6 +22,13 @@
       "when": 1796962648638,
       "tag": "0002_chat_scope_and_titles",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796964167183,
+      "tag": "0003_message_metadata",
+      "breakpoints": true
     }
   ]
 }

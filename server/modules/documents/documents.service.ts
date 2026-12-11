@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { sha256Hex } from "../../lib/crypto";
 import { HttpError, conflict, notFound } from "../../lib/http-error";
 import { getLogger } from "../../lib/logger";
+import { clearMemory } from "../chats/chat-memory.service";
+import { scrubAnswersCitingDocument } from "../chats/chats.repository";
 import { deleteDocumentChunks } from "../ingestion/chunk-index";
 import { enqueueIngestion } from "../ingestion/ingestion.queue";
 import { buildStoragePath, deleteFile, saveFile } from "../storage/file-storage";
@@ -171,6 +173,10 @@ export async function deleteDocument(
   const versions = await repo.deleteDocument(userId, documentId);
   if (!versions) throw notFound("Document not found.");
 
+  // Answers that quoted this document are derived data too.
+  const affectedChats = await scrubAnswersCitingDocument(userId, documentId);
+  await Promise.all(affectedChats.map((id) => clearMemory(id)));
+
   const results = await Promise.allSettled(
     versions
       .filter((v) => v.storagePath)
@@ -182,7 +188,7 @@ export async function deleteDocument(
   }
 
   log().info(
-    { documentId, versions: versions.length },
-    "document deleted (rows, chunks and files)",
+    { documentId, versions: versions.length, scrubbedChats: affectedChats.length },
+    "document deleted (rows, chunks, files and answers citing it)",
   );
 }

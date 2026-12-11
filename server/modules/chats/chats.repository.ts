@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import {
   conversations,
@@ -6,6 +6,7 @@ import {
   type Conversation,
   type Message,
   type MessageCitation,
+  type MessageMetadata,
   type MessageRole,
   type TitleSource,
 } from "../../db/schema";
@@ -102,6 +103,36 @@ export async function setAutoTitle(
   return row;
 }
 
+export const SOURCE_DELETED_CONTENT =
+  "This answer was removed because a document it cited has been deleted.";
+
+/**
+ * "Delete means gone": an answer citing a deleted document carries text
+ * derived from it (content and quoted excerpts), so it is replaced. Returns
+ * the affected conversation ids, so their memory caches can be cleared.
+ */
+export async function scrubAnswersCitingDocument(
+  userId: string,
+  documentId: string,
+): Promise<string[]> {
+  const rows = await db
+    .update(messages)
+    .set({
+      content: SOURCE_DELETED_CONTENT,
+      citations: [],
+      metadata: { outcome: "source_deleted" },
+    })
+    .where(
+      and(
+        eq(messages.userId, userId),
+        eq(messages.role, "assistant"),
+        sql`${messages.citations} @> ${JSON.stringify([{ documentId }])}::jsonb`,
+      ),
+    )
+    .returning({ conversationId: messages.conversationId });
+  return [...new Set(rows.map((r) => r.conversationId))];
+}
+
 export async function deleteConversation(
   userId: string,
   conversationId: string,
@@ -152,6 +183,7 @@ export async function insertMessage(data: {
   role: MessageRole;
   content: string;
   citations?: MessageCitation[] | null;
+  metadata?: MessageMetadata | null;
 }): Promise<Message> {
   return db.transaction(async (tx) => {
     const [message] = await tx.insert(messages).values(data).returning();

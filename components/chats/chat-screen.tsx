@@ -6,8 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import {
   CHATS_KEY,
-  sendChatMessage,
+  streamChatMessage,
   updateChat,
+  type AnswerStage,
+  type Chat,
   type ChatMessage as Message,
 } from "@/lib/api/chats";
 import { ACCEPTED_EXTENSIONS } from "@/lib/api/documents";
@@ -22,7 +24,7 @@ import { ChatComposer } from "./chat-composer";
 import { ChatDocumentsPanel } from "./chat-documents-panel";
 import { ChatEmptyState } from "./chat-empty-state";
 import { ChatMessage } from "./chat-message";
-import { PendingAnswerNote } from "./pending-answer-note";
+import { AnswerProgress } from "./answer-progress";
 
 /** Remounts the screen per chat, so drafts and scroll state don't carry over. */
 export function ChatRoute() {
@@ -39,6 +41,9 @@ function ChatScreen({ chatId }: { chatId: string }) {
   // Pre-filled from "Ask" buttons (?q=...).
   const [draft, setDraft] = useState(searchParams.get("q") ?? "");
   const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState<{ stage: AnswerStage | null; query?: string }>({
+    stage: null,
+  });
   const [actionError, setActionError] = useState<string | null>(null);
   // null: default (open on large screens, closed on small ones).
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null);
@@ -65,7 +70,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length]);
+  }, [messages.length, progress.stage]);
 
   async function changeScope(next: string[] | null) {
     setActionError(null);
@@ -82,34 +87,55 @@ function ChatScreen({ chatId }: { chatId: string }) {
     }
   }
 
+  type ChatData = { chat: Chat; messages: Message[] };
+
   async function send(content: string) {
     setSending(true);
     setActionError(null);
+    setProgress({ stage: null });
     setDraft("");
 
+    const optimisticId = `pending-${Date.now()}`;
     const optimistic: Message = {
-      id: `pending-${Date.now()}`,
+      id: optimisticId,
       role: "user",
       content,
       citations: [],
+      metadata: null,
       createdAt: new Date().toISOString(),
     };
-    await refresh(
-      (data) => data && { ...data, messages: [...data.messages, optimistic] },
-      { revalidate: false },
-    );
+    const update = (fn: (data: ChatData) => ChatData) =>
+      refresh((data) => (data ? fn(data) : data), { revalidate: false });
+    await update((data) => ({ ...data, messages: [...data.messages, optimistic] }));
 
     try {
-      await sendChatMessage(chatId, content);
-      // The first message names the chat, so refresh the sidebar too.
-      await Promise.all([refresh(), mutate(CHATS_KEY)]);
+      await streamChatMessage(chatId, content, {
+        // The stored question (possibly PII-redacted) replaces the optimistic one.
+        onUserMessage: (message) =>
+          void update((data) => ({
+            ...data,
+            messages: data.messages.map((m) => (m.id === optimisticId ? message : m)),
+          })),
+        onStatus: (status) => setProgress(status),
+        onTitle: (chat) => {
+          void update((data) => ({ ...data, chat: { ...data.chat, title: chat.title } }));
+          void mutate(CHATS_KEY);
+        },
+        onAssistantMessage: (message) =>
+          void update((data) => ({ ...data, messages: [...data.messages, message] })),
+      });
     } catch (err) {
       clientLogger.warn("send failed", { chatId });
-      setDraft(content);
       setActionError(err instanceof Error ? err.message : "Couldn't send.");
-      void refresh();
+      // Restore the draft only if the question never reached the server.
+      if (!(await refresh())?.messages.some((m) => m.content === content && m.role === "user")) {
+        setDraft(content);
+      }
     } finally {
       setSending(false);
+      setProgress({ stage: null });
+      void refresh();
+      void mutate(CHATS_KEY);
     }
   }
 
@@ -141,7 +167,6 @@ function ChatScreen({ chatId }: { chatId: string }) {
     scope === null
       ? "All documents"
       : `${scope.length} document${scope.length === 1 ? "" : "s"}`;
-  const awaitingAnswer = messages.at(-1)?.role === "user" && !sending;
 
   const panelClass =
     panelOpen === null
@@ -179,7 +204,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
                 {messages.map((message) => (
                   <ChatMessage key={message.id} message={message} />
                 ))}
-                {awaitingAnswer && <PendingAnswerNote />}
+                {sending && <AnswerProgress stage={progress.stage} query={progress.query} />}
               </div>
             )}
             <div ref={bottom} />

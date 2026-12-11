@@ -1,7 +1,10 @@
 import { badRequest, notFound } from "../../lib/http-error";
 import { getLogger } from "../../lib/logger";
 import { findOwnedDocumentIds } from "../documents/documents.repository";
-import { appendMessage, clearMemory } from "./chat-memory.service";
+import type { AnswerProgress } from "../answering/answering.types";
+import { answerQuestion } from "../answering/answering.service";
+import { scrubUserInput } from "../guardrails/pii.rules";
+import { appendMessage, clearMemory, getRecentMessages } from "./chat-memory.service";
 import { generateChatTitle } from "./chat-title.service";
 import * as repo from "./chats.repository";
 import {
@@ -105,39 +108,97 @@ export async function updateChat(
   return toPublicConversation(conversation);
 }
 
+/** Events streamed to the client while a question is answered (SSE). */
+export type ChatStreamEvent =
+  | { event: "user_message"; data: { message: PublicMessage } }
+  | { event: "status"; data: AnswerProgress }
+  | { event: "title"; data: { chat: PublicConversation } }
+  | { event: "assistant_message"; data: { message: PublicMessage } };
+
+/** Throws 404 unless the chat exists and belongs to the user. */
+export async function assertChatOwner(userId: string, conversationId: string) {
+  const conversation = await repo.findConversation(userId, conversationId);
+  if (!conversation) throw notFound("Chat not found.");
+  return conversation;
+}
+
 /**
- * Stores a user message. On the first message of a chat that still has its
- * placeholder title, also names the chat from it.
- *
- * Answer generation (retrieval + LangGraph) plugs in here next.
+ * Handles a question end to end, emitting progress as it goes:
+ *  1. PII scrub: card numbers, national ids and secrets are redacted before
+ *     the question is stored, cached in Redis or sent to any model.
+ *  2. Store the question (Postgres, then Redis memory).
+ *  3. Name the chat from its first question (runs in parallel).
+ *  4. Answer through the guarded LangChain agent (answering module).
+ *  5. Store the answer with its verified citations and guardrail metadata.
  */
 export async function sendMessage(
   userId: string,
   conversationId: string,
-  content: string,
-): Promise<{ message: PublicMessage; chat: PublicConversation }> {
-  const conversation = await repo.findConversation(userId, conversationId);
-  if (!conversation) throw notFound("Chat not found.");
+  rawContent: string,
+  emit: (event: ChatStreamEvent) => void,
+): Promise<void> {
+  const conversation = await assertChatOwner(userId, conversationId);
 
-  const message = await appendMessage({
+  const { text: content, redacted } = scrubUserInput(rawContent);
+  if (redacted.length > 0) {
+    log().info({ conversationId, piiTypes: redacted }, "PII redacted from question");
+  }
+
+  // Memory before this question, for follow-ups.
+  const history = await getRecentMessages(userId, conversationId);
+
+  const userMessage = await appendMessage({
     userId,
     conversationId,
     role: "user",
     content,
+    metadata: redacted.length > 0 ? { piiRedacted: redacted } : null,
   });
-  log().info({ conversationId, chars: content.length }, "user message stored");
+  emit({ event: "user_message", data: { message: userMessage } });
 
-  let chat = toPublicConversation(conversation);
-  if (conversation.titleSource === "default") {
-    const title = await generateChatTitle(content);
-    const titled = await repo.setAutoTitle(userId, conversationId, title);
-    if (titled) {
-      chat = toPublicConversation(titled);
-      log().info({ conversationId }, "chat titled automatically");
+  const titling =
+    conversation.titleSource === "default"
+      ? generateChatTitle(content)
+          .then((title) => repo.setAutoTitle(userId, conversationId, title))
+          .then(async (titled) => {
+            if (!titled) return;
+            log().info({ conversationId }, "chat titled automatically");
+            emit({
+              event: "title",
+              data: { chat: await withLiveScope(userId, toPublicConversation(titled)) },
+            });
+          })
+          .catch((err) => log().warn({ err, conversationId }, "chat titling failed"))
+      : Promise.resolve();
+
+  const scope = (await withLiveScope(userId, toPublicConversation(conversation))).documentIds;
+  const answer = await answerQuestion({
+    userId,
+    conversationId,
+    question: content,
+    history,
+    scope,
+    onProgress: (progress) => emit({ event: "status", data: progress }),
+  });
+
+  const assistantMessage = await appendMessage({
+    userId,
+    conversationId,
+    role: "assistant",
+    content: answer.content,
+    citations: answer.citations,
+    metadata: answer.metadata,
+  });
+
+  await titling;
+  // Don't name a chat after a request the guardrail refused.
+  if (answer.outcome === "blocked") {
+    const neutral = await repo.setAutoTitle(userId, conversationId, "Unsupported request");
+    if (neutral) {
+      emit({ event: "title", data: { chat: await withLiveScope(userId, toPublicConversation(neutral)) } });
     }
   }
-
-  return { message, chat: await withLiveScope(userId, chat) };
+  emit({ event: "assistant_message", data: { message: assistantMessage } });
 }
 
 export async function deleteChat(

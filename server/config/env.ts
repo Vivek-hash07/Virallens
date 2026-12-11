@@ -30,6 +30,8 @@ const envSchema = z.object({
   OPENROUTER_EMBEDDING_MODEL: z
     .string()
     .default("openai/text-embedding-3-small"),
+  // Model for the input guardrail and groundedness checks (defaults to the chat model).
+  GUARDRAIL_MODEL: z.string().optional(),
 
   // Vector store
   CHROMA_URL: z.url().default("http://localhost:8000"),

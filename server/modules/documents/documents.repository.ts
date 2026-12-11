@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, max, ne, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import {
   documents,
@@ -72,6 +72,36 @@ export async function findDocumentWithVersions(
  * Finds a live version with this exact content: either a document's current
  * version, or one still being processed. Used to stop duplicate uploads.
  */
+/**
+ * Documents a question may be answered from: the user's documents with a
+ * ready current version, optionally limited to a chat's scope. Retrieval
+ * filters on exactly these version ids, so superseded or still-processing
+ * versions can never be searched.
+ */
+export async function listSearchableDocuments(
+  userId: string,
+  scope: string[] | null,
+): Promise<Array<{ documentId: string; versionId: string; title: string }>> {
+  const conditions = [
+    eq(documents.userId, userId),
+    isNotNull(documents.currentVersionId),
+  ];
+  if (scope) {
+    if (scope.length === 0) return [];
+    conditions.push(inArray(documents.id, scope));
+  }
+  const rows = await db
+    .select({
+      documentId: documents.id,
+      versionId: documents.currentVersionId,
+      title: documents.title,
+    })
+    .from(documents)
+    .where(and(...conditions))
+    .orderBy(desc(documents.updatedAt));
+  return rows.map((r) => ({ ...r, versionId: r.versionId! }));
+}
+
 /** The subset of `documentIds` that exist and belong to the user. */
 export async function findOwnedDocumentIds(
   userId: string,

@@ -2,6 +2,7 @@ import type {
   Conversation,
   Message,
   MessageCitation,
+  MessageMetadata,
   MessageRole,
 } from "../../db/schema";
 
@@ -19,6 +20,7 @@ export type PublicMessage = {
   role: MessageRole;
   content: string;
   citations: MessageCitation[];
+  metadata: MessageMetadata | null;
   createdAt: string;
 };
 
@@ -38,6 +40,7 @@ export function toPublicMessage(m: Message): PublicMessage {
     role: m.role,
     content: m.content,
     citations: m.citations ?? [],
+    metadata: m.metadata ?? null,
     createdAt: m.createdAt.toISOString(),
   };
 }

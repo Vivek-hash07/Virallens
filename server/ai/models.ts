@@ -21,3 +21,12 @@ export function getChatModel(options: ChatModelOptions = {}) {
     siteName: "ViralLens Docs",
   });
 }
+
+/**
+ * Model for guardrail checks (input classification, groundedness). Uses
+ * GUARDRAIL_MODEL when set, so these checks can run on a cheaper or faster
+ * model than the answer.
+ */
+export function getGuardrailModel(options: Omit<ChatModelOptions, "model"> = {}) {
+  return getChatModel({ ...options, model: env.GUARDRAIL_MODEL });
+}
