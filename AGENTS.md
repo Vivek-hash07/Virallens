@@ -398,7 +398,7 @@ docker build -t virallens .  # production image: app + Chroma, data in /app/data
 ```
 
 Deployment: Railway builds the `Dockerfile` (`railway.json` sets the health
-check on `/api/health`). See README "Deploying". `docker/entrypoint.sh` starts
+check on `/api/health`). Live at https://virallens-production.up.railway.app/. `docker/entrypoint.sh` starts
 as root only to chown the data volume (Railway volumes mount root-owned), then
 drops to `node` with `setpriv` and runs Chroma and the app under
 `concurrently -k`. Chroma is bound to 127.0.0.1, because by default it

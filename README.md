@@ -4,6 +4,8 @@ Sign up, upload PDFs, Word files or text files, and ask questions in plain
 language. Every answer quotes the passages it came from, and the app would
 rather say "I couldn't find this" than guess.
 
+- **Live app:** https://virallens-production.up.railway.app/ (sign up with
+  any email; runs on Railway from the [Dockerfile](Dockerfile))
 - **Demo video:** _TODO: add link_
 - **Stack:** Next.js 16 + Tailwind CSS v4 (frontend), Express 5 (backend),
   TypeScript throughout, PostgreSQL, Chroma, Redis, OpenRouter.
@@ -23,12 +25,12 @@ npm run dev               # open http://localhost:3000
 
 `npm run dev` starts everything:
 
-| Piece                | How                                              | Where            |
-| -------------------- | ------------------------------------------------ | ---------------- |
-| PostgreSQL 17        | `docker compose` (data in a Docker volume)       | `localhost:5433` |
-| Redis 7              | `docker compose` (cache only, no persistence)    | `localhost:6380` |
-| Chroma vector store  | `chroma run` from the `chromadb` npm package      | `localhost:8000` |
-| App (Express + Next) | `tsx` (one process); migrations run on startup   | `localhost:3000` |
+| Piece                | How                                            | Where            |
+| -------------------- | ---------------------------------------------- | ---------------- |
+| PostgreSQL 17        | `docker compose` (data in a Docker volume)     | `localhost:5433` |
+| Redis 7              | `docker compose` (cache only, no persistence)  | `localhost:6380` |
+| Chroma vector store  | `chroma run` from the `chromadb` npm package   | `localhost:8000` |
+| App (Express + Next) | `tsx` (one process); migrations run on startup | `localhost:3000` |
 
 Optional settings are documented in [.env.example](.env.example): Google
 sign-in, a cheaper model for the guardrail checks (`GUARDRAIL_MODEL`) and
@@ -132,17 +134,17 @@ document" opens a reader that scrolls to and highlights the quoted text.
 
 ## Decisions and trade-offs
 
-| Decision | Why | Cost |
-| --- | --- | --- |
-| **Verify every quote, in code, before showing an answer** | Users said a wrong answer is worse than none. A model can claim a source; a string match can't. | Some correct answers come back as "unverified". |
-| **LLM groundedness judge on top** | Catches answers whose quotes are real but whose claims go beyond them. | One more model call per answer. |
-| Retrieval filter is built from Postgres at question time | A stale or other-user chunk can't surface even if a cleanup failed. | One extra query per question. |
-| New version replaces the old one only after it's fully processed | Users always get answers from a complete document, never from a half-indexed one. | For a minute or two after an upload, answers still come from the old version (the UI says so). |
-| Only earlier **questions** go into chat context, never earlier answers | Old answers can contain facts from deleted or replaced documents. | Follow-ups like "explain that more simply" work less well. |
-| Layout-aware PDF parsing, written in-house | Tables are the norm in these documents, and plain text extraction scrambles them. | Heuristics: unusual layouts can still parse imperfectly. |
-| Express backend with Next.js in one process | Matches the brief, one thing to run, no CORS. | Can't run on serverless hosts like Vercel as is (see below). |
-| Chroma, local disk and an in-process queue | One command, no cloud accounts needed to try it. | One server instance. Scaling needs S3, a hosted vector store and a real queue. |
-| Hand-written auth (scrypt, DB sessions, Google PKCE) | Small surface that I understand fully. | More code to maintain than a library. |
+| Decision                                                               | Why                                                                                             | Cost                                                                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Verify every quote, in code, before showing an answer**              | Users said a wrong answer is worse than none. A model can claim a source; a string match can't. | Some correct answers come back as "unverified".                                                |
+| **LLM groundedness judge on top**                                      | Catches answers whose quotes are real but whose claims go beyond them.                          | One more model call per answer.                                                                |
+| Retrieval filter is built from Postgres at question time               | A stale or other-user chunk can't surface even if a cleanup failed.                             | One extra query per question.                                                                  |
+| New version replaces the old one only after it's fully processed       | Users always get answers from a complete document, never from a half-indexed one.               | For a minute or two after an upload, answers still come from the old version (the UI says so). |
+| Only earlier **questions** go into chat context, never earlier answers | Old answers can contain facts from deleted or replaced documents.                               | Follow-ups like "explain that more simply" work less well.                                     |
+| Layout-aware PDF parsing, written in-house                             | Tables are the norm in these documents, and plain text extraction scrambles them.               | Heuristics: unusual layouts can still parse imperfectly.                                       |
+| Express backend with Next.js in one process                            | Matches the brief, one thing to run, no CORS.                                                   | Can't run on serverless hosts like Vercel: it never starts the Express server.                 |
+| Chroma, local disk and an in-process queue                             | One command, no cloud accounts needed to try it.                                                | One server instance. Scaling needs S3, a hosted vector store and a real queue.                 |
+| Hand-written auth (scrypt, DB sessions, Google PKCE)                   | Small surface that I understand fully.                                                          | More code to maintain than a library.                                                          |
 
 ## What I chose not to build
 
@@ -179,80 +181,6 @@ document" opens a reader that scrolls to and highlights the quoted text.
    when a document is.
 6. **Prompt injection inside documents.** Passages are flagged and treated
    as data, and answers must be backed by quotes, but this is an open problem.
-
-## Deploying (Railway)
-
-The app is one long-running Node process (Express for the API, Next.js for
-pages) plus Chroma. It keeps uploaded originals and the Chroma index on disk.
-The [Dockerfile](Dockerfile) packages it all into one image, and
-[railway.json](railway.json) tells Railway to build that image, check
-`/api/health` before switching traffic to a new deploy, and restart on crash.
-
-Run **one instance**: the ingestion queue runs inside the process, and files
-live on the attached volume.
-
-### Steps
-
-1. **Push the repo to GitHub.** It must include `Dockerfile`,
-   `docker/entrypoint.sh`, `.dockerignore` and `railway.json`.
-2. **Create the project.** At [railway.com](https://railway.com), sign in with
-   GitHub, then *New Project → Deploy from GitHub repo* and pick the repo.
-   Railway builds the Dockerfile. This first deploy fails its health check:
-   there's no database yet.
-3. **Add Postgres.** On the project canvas: *Create → Database → PostgreSQL*.
-   Optionally add *Redis* the same way. The app works without it.
-4. **Attach a volume to the app service.** Right-click the service → *Attach
-   volume*, mount path **`/app/data`**.
-5. **Make it public.** App service → *Settings → Networking → Generate
-   Domain*. When asked for the port, enter **3000**.
-6. **Set the variables.** App service → *Variables*. Railway fills in the
-   `${{…}}` references for you.
-
-   | Variable | Value |
-   | --- | --- |
-   | `PORT` | `3000` |
-   | `APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
-   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-   | `OPENROUTER_API_KEY` | your key |
-   | `REDIS_URL` (optional) | `${{Redis.REDIS_URL}}` |
-   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (optional) | from Google Cloud Console |
-
-7. **Deploy.** Apply the staged changes (Railway shows a *Deploy* button).
-   The build takes a few minutes. On start, the app runs the database
-   migrations. The deploy goes live once `/api/health` returns 200.
-8. **Check it.** Open `https://<your-domain>/api/health`. You should see
-   `{"ok":true,"database":true,"vectorStore":true,…}`. Then open the domain,
-   sign up and upload a document.
-
-For Google sign-in, add `https://<your-domain>/api/auth/google/callback` to
-the OAuth client's authorized redirect URIs.
-
-**Updating:** every push to the default branch redeploys. Data in Postgres
-and on the volume is kept. With a volume attached, Railway stops the old
-container before starting the new one, so a deploy means a short downtime.
-
-### Troubleshooting
-
-- **The health check fails:** open the deployment's logs.
-  `"database": false` means `DATABASE_URL` is missing or wrong.
-- **"Cross-origin request blocked" on every upload or message:** `APP_URL`
-  doesn't exactly match the address in the browser (including `https://`).
-- **The service restarts on very large PDFs:** the container ran out of
-  memory. Raise its memory limit in the service settings.
-
-### Other hosts
-
-The same image runs anywhere that offers a container and a persistent volume
-at `/app/data` (Render, Fly.io, or a VM: `docker build -t virallens .` and
-`docker run -p 3000:3000 --env-file .env.production -v virallens-data:/app/data virallens`
-behind an HTTPS proxy).
-
-**Not Vercel:** Vercel runs only the Next.js part and never starts the
-Express server in [server/index.ts](server/index.ts), so the `/api` backend
-would be missing. It also has no persistent disk, and its functions stop when
-a response ends, which would halt background ingestion.
-
----
 
 ## AI setup
 
