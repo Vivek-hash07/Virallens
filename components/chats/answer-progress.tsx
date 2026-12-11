@@ -34,10 +34,10 @@ export function AnswerProgress({
               ) : (
                 <Loader2 className="size-3.5 animate-spin text-indigo-500" />
               )}
-              <span className={done ? "text-zinc-400" : "text-zinc-700"}>
+              <span className={done ? "text-zinc-400 dark:text-zinc-500" : "text-zinc-700 dark:text-zinc-300"}>
                 {step.label}
                 {!done && step.stage === "searching" && query && (
-                  <span className="text-zinc-400"> for &ldquo;{query}&rdquo;</span>
+                  <span className="text-zinc-400 dark:text-zinc-500"> for &ldquo;{query}&rdquo;</span>
                 )}
                 {!done && "…"}
               </span>

@@ -218,6 +218,20 @@ question's `AnswerRunContext` (no shared state between users):
   (zod structured output, 8s timeout, falls back to the first words).
   `setAutoTitle` never overwrites a `user` title, and that check is part of
   the UPDATE. Renaming through PATCH sets `user`.
+- Citations store `context` (the passage around the quote, PII-masked) and
+  `fileName`. The UI shows page or section, version, "updated since" (when
+  the document's current version differs from the cited one), the quote,
+  expandable context with the quote highlighted. Sources are collapsed by
+  default. "Open document" goes to the reader.
+- **Document reader** (`app/(app)/documents/[documentId]`,
+  `components/documents/reader/`): `GET /api/documents/:id/content` returns
+  the current version's text, re-parsed from the stored original with the
+  same parsers as ingestion and PII-masked (cached per version in memory). So
+  quotes match exactly, and the reader scrolls to and highlights them
+  (`?page=&q=&v=`, built by `readerUrl()`). It falls back to the
+  best-matching line, and warns when the cited version was replaced.
+  `GET /api/documents/:id/file` serves the original (inline, `nosniff`; PDFs
+  open at `#page=N`).
 - UI: the chat screen has a documents panel on the right (checkboxes =
   scope, expandable summary and suggested questions), and a `+` in the
   composer that uploads through `useUploadQueue`. A document uploaded in a
@@ -272,6 +286,7 @@ app/                       Next.js routes (thin pages that compose components)
   (app)/layout.tsx         AppShell: sidebar (new chat, documents, chat history, user)
   (app)/page.tsx           dashboard: upload dropzone + document library
   (app)/chats/[chatId]     chat screen
+  (app)/documents/[documentId]  document reader (cited passage highlighted)
 components/<area>/         React components, one component per file
   ui/                      generic primitives (button, text-field, alert, spinner,
                            dialog, slide-over, badge, progress-bar, skeleton, empty-state)
@@ -310,6 +325,26 @@ proxy.ts                   optimistic auth redirects
 - Don't call `new Date()` or `Date.now()` during the initial render of a
   page component. Next flags it during prerender.
 - Navigate with `useRouter()`, not `window.location` (ESLint enforces this).
+  **Exception: when the signed-in user changes** (sign-in, sign-up,
+  sign-out, a 401 from `/api/auth/me`), use
+  `navigateAfterAuthChange()` (`lib/auth/navigate.ts`). It does a full load,
+  so SWR's cache and the router cache can't leak one account's data into the
+  next, or replay a stale redirect.
+- **Dark mode:** class-free. `data-theme="light|dark"` on `<html>` is set
+  before paint by `THEME_INIT_SCRIPT` (`lib/theme/theme-script.ts`, inlined in
+  `app/layout.tsx`) and changed by `ThemeToggle` (`useTheme`). Tailwind's
+  `dark:` variant is bound to it in `globals.css` (`@custom-variant`). Every
+  new component needs `dark:` pairs. Mapping: `bg-white→dark:bg-zinc-900`,
+  `bg-zinc-50→dark:bg-zinc-900/50`, `bg-zinc-100→dark:bg-zinc-800`,
+  `border-zinc-200→dark:border-zinc-800`, `text-zinc-900→dark:text-zinc-100`,
+  `text-zinc-500/600→dark:text-zinc-400`, colored tints
+  `bg-<hue>-50→dark:bg-<hue>-500/10`, `text-<hue>-700→dark:text-<hue>-300`,
+  and `bg-zinc-900 text-white` (inverted surfaces) `→ dark:bg-zinc-100
+  dark:text-zinc-900`.
+- Suggested questions (document overview, chat empty state, chat documents
+  panel) are **sent immediately**, not just pasted into the composer. From
+  outside a chat, pass them as `?q=`. The chat screen sends that once and
+  removes it from the URL.
 - LLM calls use temperature 0 unless there's a reason not to.
 - **Structured output uses zod.** Whenever code needs machine-readable
   output from an LLM (answers with citations, summaries, classifications,

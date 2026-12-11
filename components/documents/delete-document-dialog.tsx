@@ -39,7 +39,7 @@ export function DeleteDocumentDialog({
       title="Delete this document?"
       description={
         <>
-          <span className="font-medium text-zinc-900">
+          <span className="font-medium text-zinc-900 dark:text-zinc-100">
             &ldquo;{document?.title}&rdquo;
           </span>{" "}
           will be permanently deleted: the file, every version, and all the

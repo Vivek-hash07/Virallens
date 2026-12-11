@@ -52,32 +52,32 @@ export function UploadDropzone({
         compact ? "px-6 py-6" : "px-6 py-10"
       } ${
         dragging
-          ? "scale-[1.01] border-indigo-400 bg-indigo-50/80"
-          : "border-zinc-300 bg-white hover:border-indigo-300 hover:bg-indigo-50/30"
+          ? "scale-[1.01] border-indigo-400 bg-indigo-50/80 dark:bg-indigo-500/10"
+          : "border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-indigo-300 dark:hover:border-indigo-500/40 hover:bg-indigo-50/30 dark:hover:bg-indigo-500/10"
       }`}
     >
       <div
         className={`grid size-12 place-items-center rounded-2xl transition-colors ${
           dragging
             ? "bg-indigo-600 text-white"
-            : "bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100"
+            : "bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-100 dark:group-hover:bg-indigo-500/20"
         }`}
       >
         <UploadCloud className="size-6" />
       </div>
-      <p className="mt-3 text-sm font-medium text-zinc-900">
+      <p className="mt-3 text-sm font-medium text-zinc-900 dark:text-zinc-100">
         {dragging ? (
           "Drop to upload"
         ) : (
           <>
             Drag & drop files here, or{" "}
-            <span className="text-indigo-600 underline-offset-4 group-hover:underline">
+            <span className="text-indigo-600 dark:text-indigo-400 underline-offset-4 group-hover:underline">
               browse
             </span>
           </>
         )}
       </p>
-      <p className="mt-1 text-xs text-zinc-500">
+      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
         PDF, Word (.docx) or text files · up to {MAX_UPLOAD_MB} MB each
       </p>
       <input

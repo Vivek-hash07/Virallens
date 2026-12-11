@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ThemeToggle } from "../ui/theme-toggle";
 
 const PROMISES = [
   {
@@ -25,7 +26,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <h2 className="text-3xl font-semibold leading-tight tracking-tight">
             Ask your documents.
             <br />
-            <span className="text-zinc-400">Get answers you can check.</span>
+            <span className="text-zinc-400 dark:text-zinc-500">Get answers you can check.</span>
           </h2>
           <ul className="flex flex-col gap-5">
             {PROMISES.map((p) => (
@@ -33,16 +34,17 @@ export function AuthShell({ children }: { children: ReactNode }) {
                 <CheckIcon />
                 <div>
                   <p className="text-sm font-medium">{p.title}</p>
-                  <p className="mt-0.5 text-sm text-zinc-400">{p.body}</p>
+                  <p className="mt-0.5 text-sm text-zinc-400 dark:text-zinc-500">{p.body}</p>
                 </div>
               </li>
             ))}
           </ul>
         </div>
-        <p className="text-xs text-zinc-500">ViralLens Docs</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">ViralLens Docs</p>
       </aside>
 
-      <main className="flex flex-col items-center justify-center bg-white px-6 py-12">
+      <main className="relative flex flex-col items-center justify-center bg-white dark:bg-zinc-900 px-6 py-12">
+        <ThemeToggle className="absolute top-4 right-4" />
         <div className="mb-10 lg:hidden">
           <Logo dark />
         </div>
@@ -57,13 +59,13 @@ function Logo({ dark = false }: { dark?: boolean }) {
     <div className="flex items-center gap-2">
       <div
         className={`grid size-8 place-items-center rounded-lg text-sm font-bold ${
-          dark ? "bg-zinc-900 text-white" : "bg-white text-zinc-900"
+          dark ? "bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 text-white" : "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
         }`}
       >
         VL
       </div>
       <span
-        className={`text-sm font-semibold ${dark ? "text-zinc-900" : "text-white"}`}
+        className={`text-sm font-semibold ${dark ? "text-zinc-900 dark:text-zinc-100" : "text-white"}`}
       >
         ViralLens Docs
       </span>

@@ -29,7 +29,7 @@ export function SidebarChatItem({
 
   if (editing) {
     return (
-      <div className="flex items-center gap-2.5 rounded-lg bg-white px-2.5 py-1.5 ring-2 ring-indigo-200">
+      <div className="flex items-center gap-2.5 rounded-lg bg-white dark:bg-zinc-900 px-2.5 py-1.5 ring-2 ring-indigo-200 dark:ring-indigo-500/30">
         <MessageSquare className="size-4 shrink-0 text-indigo-500" />
         <input
           autoFocus
@@ -44,7 +44,7 @@ export function SidebarChatItem({
               setEditing(false);
             }
           }}
-          className="min-w-0 flex-1 bg-transparent py-1 text-sm text-zinc-900 outline-none"
+          className="min-w-0 flex-1 bg-transparent py-1 text-sm text-zinc-900 dark:text-zinc-100 outline-none"
           aria-label="Chat title"
         />
       </div>
@@ -54,7 +54,7 @@ export function SidebarChatItem({
   return (
     <div
       className={`group relative flex items-center rounded-lg transition-colors ${
-        active ? "bg-indigo-50" : "hover:bg-zinc-100"
+        active ? "bg-indigo-50 dark:bg-indigo-500/10" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
       }`}
     >
       <Link
@@ -68,17 +68,17 @@ export function SidebarChatItem({
         }}
       >
         <MessageSquare
-          className={`size-4 shrink-0 ${active ? "text-indigo-600" : "text-zinc-400"}`}
+          className={`size-4 shrink-0 ${active ? "text-indigo-600 dark:text-indigo-400" : "text-zinc-400 dark:text-zinc-500"}`}
         />
         <div className="min-w-0 flex-1">
           <div
             className={`truncate text-sm ${
-              active ? "font-medium text-indigo-900" : "text-zinc-700"
+              active ? "font-medium text-indigo-900 dark:text-indigo-300" : "text-zinc-700 dark:text-zinc-300"
             }`}
           >
             {chat.title}
           </div>
-          <div className="text-[11px] text-zinc-400">
+          <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
             {formatRelativeTime(chat.updatedAt)}
           </div>
         </div>
@@ -90,7 +90,7 @@ export function SidebarChatItem({
             setValue(chat.title);
             setEditing(true);
           }}
-          className="rounded-md p-1.5 text-zinc-400 hover:bg-white hover:text-zinc-700"
+          className="rounded-md p-1.5 text-zinc-400 dark:text-zinc-500 hover:bg-white dark:hover:bg-zinc-700 hover:text-zinc-700 dark:hover:text-zinc-200"
           aria-label={`Rename chat "${chat.title}"`}
         >
           <Pencil className="size-3.5" />
@@ -98,7 +98,7 @@ export function SidebarChatItem({
         <button
           type="button"
           onClick={() => onDelete(chat)}
-          className="rounded-md p-1.5 text-zinc-400 hover:bg-white hover:text-red-600"
+          className="rounded-md p-1.5 text-zinc-400 dark:text-zinc-500 hover:bg-white dark:hover:bg-zinc-700 hover:text-red-600 dark:hover:text-red-400"
           aria-label={`Delete chat "${chat.title}"`}
         >
           <Trash2 className="size-3.5" />

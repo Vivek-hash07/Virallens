@@ -9,7 +9,11 @@ export type Citation = {
   documentTitle: string;
   page: number | null;
   heading: string | null;
+  /** Verified quote(s); several are joined with " … ". */
   excerpt: string;
+  /** The passage around the quote, for checking it in context. */
+  context?: string;
+  fileName?: string;
 };
 
 export type AnswerOutcome =

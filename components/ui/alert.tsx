@@ -9,8 +9,8 @@ export function Alert({
 }) {
   const styles =
     tone === "error"
-      ? "border-red-200 bg-red-50 text-red-800"
-      : "border-zinc-200 bg-zinc-50 text-zinc-700";
+      ? "border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-800 dark:text-red-300"
+      : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 text-zinc-700 dark:text-zinc-300";
 
   return (
     <div

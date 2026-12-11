@@ -12,7 +12,7 @@ export function ProgressBar({
   const color = tone === "red" ? "bg-red-500" : "bg-indigo-500";
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}

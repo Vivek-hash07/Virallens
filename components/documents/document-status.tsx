@@ -67,7 +67,7 @@ export function ProcessingProgress({ version }: { version: DocumentVersion }) {
 
   return (
     <div className="space-y-1.5">
-      <div className="text-xs text-zinc-500">{label}</div>
+      <div className="text-xs text-zinc-500 dark:text-zinc-400">{label}</div>
       <ProgressBar
         value={version.status === "queued" ? undefined : stageProgress(version.stage)}
       />

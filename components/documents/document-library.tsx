@@ -34,21 +34,21 @@ export function DocumentLibrary({
     <section>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-zinc-900">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
             Your documents
           </h2>
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
             Only you can see these. Click one for its overview and versions.
           </p>
         </div>
         {documents.length > 3 && (
           <label className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter documents"
-              className="h-9 w-56 rounded-lg border border-zinc-200 bg-white pr-3 pl-9 text-sm outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-100"
+              className="h-9 w-56 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 pr-3 pl-9 text-sm outline-none focus:border-zinc-400 dark:focus:border-zinc-500 focus:ring-2 focus:ring-zinc-100 dark:focus:ring-zinc-800"
             />
           </label>
         )}
@@ -67,7 +67,7 @@ export function DocumentLibrary({
           description="Upload contracts, policies, manuals or reports above. Once they're processed, you can ask questions about them in plain language."
         />
       ) : filtered.length === 0 ? (
-        <p className="py-10 text-center text-sm text-zinc-500">
+        <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
           No documents match &ldquo;{query}&rdquo;.
         </p>
       ) : (

@@ -40,21 +40,21 @@ export function SlideOver({
       <aside
         role="dialog"
         aria-modal="true"
-        className="animate-slide-in absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-white shadow-2xl"
+        className="animate-slide-in absolute inset-y-0 right-0 flex w-full max-w-lg flex-col bg-white dark:bg-zinc-900 shadow-2xl"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-zinc-100 px-6 py-5">
+        <header className="flex items-start justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800 px-6 py-5">
           <div className="min-w-0">
-            <div className="truncate text-lg font-semibold text-zinc-900">
+            <div className="truncate text-lg font-semibold text-zinc-900 dark:text-zinc-100">
               {title}
             </div>
             {subtitle && (
-              <div className="mt-0.5 text-sm text-zinc-500">{subtitle}</div>
+              <div className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</div>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
+            className="rounded-lg p-1.5 text-zinc-400 dark:text-zinc-500 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200"
             aria-label="Close"
           >
             <X className="size-5" />
@@ -62,7 +62,7 @@ export function SlideOver({
         </header>
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
-          <footer className="flex items-center justify-between gap-2 border-t border-zinc-100 px-6 py-4">
+          <footer className="flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800 px-6 py-4">
             {footer}
           </footer>
         )}

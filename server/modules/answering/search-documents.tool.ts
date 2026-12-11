@@ -52,6 +52,7 @@ export function createSearchDocumentsTool(ctx: AnswerRunContext) {
             documentId: chunk.metadata.documentId,
             versionId: chunk.metadata.versionId,
             documentTitle: chunk.metadata.documentTitle,
+            fileName: chunk.metadata.fileName,
             page: chunk.metadata.page > 0 ? chunk.metadata.page : null,
             heading: chunk.metadata.heading || null,
             text,

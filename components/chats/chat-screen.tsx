@@ -1,7 +1,7 @@
 "use client";
 
 import { Files } from "lucide-react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import {
@@ -38,8 +38,12 @@ function ChatScreen({ chatId }: { chatId: string }) {
   const { chat, messages, isLoading, error, refresh } = useChat(chatId);
   const { documents } = useDocuments();
 
-  // Pre-filled from "Ask" buttons (?q=...).
-  const [draft, setDraft] = useState(searchParams.get("q") ?? "");
+  const router = useRouter();
+  const [draft, setDraft] = useState("");
+  // A suggested question picked elsewhere (?q=…) is sent as soon as the chat
+  // loads. The ref guards against a second send (React Strict Mode runs
+  // effects twice in development).
+  const initialQuestion = useRef(searchParams.get("q")?.trim() || null);
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<{ stage: AnswerStage | null; query?: string }>({
     stage: null,
@@ -72,6 +76,16 @@ function ChatScreen({ chatId }: { chatId: string }) {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, progress.stage]);
 
+  // Send the question picked elsewhere once the chat has loaded, then drop
+  // ?q= from the URL so a refresh doesn't ask it again.
+  useEffect(() => {
+    const question = initialQuestion.current;
+    if (!question || !chat) return;
+    initialQuestion.current = null;
+    router.replace(`/chats/${chatId}`, { scroll: false });
+    void send(question);
+  });
+
   async function changeScope(next: string[] | null) {
     setActionError(null);
     await refresh(
@@ -88,6 +102,13 @@ function ChatScreen({ chatId }: { chatId: string }) {
   }
 
   type ChatData = { chat: Chat; messages: Message[] };
+
+  // Sends a suggested question directly, unless an answer is already in progress.
+  function ask(question: string) {
+    if (sending) return;
+    if (window.matchMedia("(max-width: 1023px)").matches) setPanelOpen(false);
+    void send(question);
+  }
 
   async function send(content: string) {
     setSending(true);
@@ -146,7 +167,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
 
   if (isLoading) {
     return (
-      <div className="grid h-full place-items-center text-zinc-400">
+      <div className="grid h-full place-items-center text-zinc-400 dark:text-zinc-500">
         <Spinner className="size-6" />
       </div>
     );
@@ -178,14 +199,14 @@ function ChatScreen({ chatId }: { chatId: string }) {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white/80 px-6 backdrop-blur">
-          <h1 className="truncate text-sm font-semibold text-zinc-900">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 px-6 backdrop-blur">
+          <h1 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             {chat.title}
           </h1>
           <button
             type="button"
             onClick={togglePanel}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100"
           >
             <Files className="size-4" /> Documents
           </button>
@@ -196,7 +217,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
             {messages.length === 0 ? (
               <ChatEmptyState
                 documents={inScope}
-                onPick={setDraft}
+                onPick={ask}
                 onAttach={() => fileInput.current?.click()}
               />
             ) : (
@@ -211,7 +232,7 @@ function ChatScreen({ chatId }: { chatId: string }) {
           </div>
         </div>
 
-        <div className="shrink-0 space-y-2 bg-gradient-to-t from-zinc-50 via-zinc-50 to-transparent px-4 pt-2 pb-4 sm:px-6">
+        <div className="shrink-0 space-y-2 bg-gradient-to-t from-zinc-50 dark:from-zinc-950 via-zinc-50 dark:via-zinc-950 to-transparent px-4 pt-2 pb-4 sm:px-6">
           <div className="mx-auto max-w-3xl space-y-2">
             {actionError && <Alert>{actionError}</Alert>}
             <UploadQueue
@@ -233,14 +254,14 @@ function ChatScreen({ chatId }: { chatId: string }) {
       </div>
 
       <aside
-        className={`w-80 shrink-0 flex-col border-l border-zinc-200 bg-white ${panelClass}`}
+        className={`w-80 shrink-0 flex-col border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 ${panelClass}`}
       >
         <ChatDocumentsPanel
           documents={documents}
           scope={scope}
           onScopeChange={(next) => void changeScope(next)}
           onAttach={() => fileInput.current?.click()}
-          onAsk={setDraft}
+          onAsk={ask}
           onClose={() => setPanelOpen(false)}
         />
       </aside>

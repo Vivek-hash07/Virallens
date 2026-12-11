@@ -40,13 +40,13 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="dialog-title"
-        className="animate-pop-in relative w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl"
+        className="animate-pop-in relative w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-xl"
       >
-        <h2 id="dialog-title" className="text-base font-semibold text-zinc-900">
+        <h2 id="dialog-title" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
           {title}
         </h2>
         {description && (
-          <div className="mt-2 text-sm leading-relaxed text-zinc-600">
+          <div className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
             {description}
           </div>
         )}

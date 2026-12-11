@@ -7,8 +7,8 @@ export function Brand() {
         <FileSearch className="size-4" />
       </div>
       <div className="leading-tight">
-        <div className="text-sm font-semibold text-zinc-900">ViralLens Docs</div>
-        <div className="text-[11px] text-zinc-500">Answers with sources</div>
+        <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">ViralLens Docs</div>
+        <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Answers with sources</div>
       </div>
     </div>
   );

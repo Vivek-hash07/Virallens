@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { signIn } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
+import { navigateAfterAuthChange } from "@/lib/auth/navigate";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
@@ -15,7 +16,6 @@ import { PasswordField } from "./password-field";
 import { safeRedirectPath } from "./safe-redirect";
 
 export function SignInForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeRedirectPath(searchParams.get("next"));
 
@@ -35,8 +35,7 @@ export function SignInForm() {
 
     try {
       await signIn({ email, password });
-      router.replace(next);
-      router.refresh();
+      navigateAfterAuthChange(next);
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length) {
         setFieldErrors(err.fieldErrors);
@@ -50,10 +49,10 @@ export function SignInForm() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
           Welcome back
         </h1>
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
           Sign in to ask questions about your documents.
         </p>
       </div>
@@ -88,11 +87,11 @@ export function SignInForm() {
         </Button>
       </form>
 
-      <p className="text-center text-sm text-zinc-500">
+      <p className="text-center text-sm text-zinc-500 dark:text-zinc-400">
         New here?{" "}
         <Link
           href="/sign-up"
-          className="font-medium text-zinc-900 underline-offset-4 hover:underline"
+          className="font-medium text-zinc-900 dark:text-zinc-100 underline-offset-4 hover:underline"
         >
           Create an account
         </Link>

@@ -10,6 +10,7 @@ export type SourceRecord = {
   documentId: string;
   versionId: string;
   documentTitle: string;
+  fileName: string;
   page: number | null;
   heading: string | null;
   /** Exactly the (PII-masked) text the model was shown. */

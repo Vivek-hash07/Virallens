@@ -1,6 +1,16 @@
-import { FileText } from "lucide-react";
-import type { Citation } from "@/lib/api/chats";
+"use client";
 
+import { ChevronDown, Library } from "lucide-react";
+import { useState } from "react";
+import type { Citation } from "@/lib/api/chats";
+import { useDocuments } from "@/lib/hooks/use-documents";
+import { CitationCard } from "./citation-card";
+
+/**
+ * Sources under an answer. Clicking a [n] marker in the answer sets
+ * `highlighted`, which scrolls to the matching card, highlights it and
+ * expands its context.
+ */
 export function CitationList({
   citations,
   label,
@@ -13,41 +23,63 @@ export function CitationList({
   /** Unique per message, so markers scroll to this message's cards. */
   idPrefix: string;
 }) {
+  const { documents } = useDocuments();
+  // Collapsed by default. A [n] marker click, or the header, opens it.
+  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const documentCount = new Set(citations.map((c) => c.documentId)).size;
+
+  // A marker click opens the list and that card's context.
+  const [lastHighlight, setLastHighlight] = useState<number | null>(null);
+  if (highlighted !== lastHighlight) {
+    setLastHighlight(highlighted);
+    if (highlighted !== null) {
+      setOpen(true);
+      setExpanded((prev) => new Set(prev).add(highlighted));
+    }
+  }
+
+  function toggle(ref: number) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(ref)) next.delete(ref);
+      else next.add(ref);
+      return next;
+    });
+  }
+
   return (
-    <div className="space-y-2">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+    <section className="space-y-2">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
+        aria-expanded={open}
+      >
+        <Library className="size-3.5" />
         {label}
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {citations.map((c) => {
-          const location = [c.page ? `p. ${c.page}` : null, c.heading]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <div
-              key={c.ref}
-              id={`${idPrefix}-${c.ref}`}
-              className={`rounded-xl border bg-white p-3 transition-all duration-300 ${
-                highlighted === c.ref
-                  ? "border-indigo-400 shadow-md ring-2 ring-indigo-100"
-                  : "border-zinc-200"
-              }`}
-            >
-              <div className="flex items-center gap-2 text-xs">
-                <span className="grid size-5 shrink-0 place-items-center rounded-md bg-indigo-100 text-[10px] font-semibold text-indigo-700">
-                  {c.ref}
-                </span>
-                <FileText className="size-3.5 shrink-0 text-zinc-400" />
-                <span className="truncate font-medium text-zinc-900">{c.documentTitle}</span>
-                {location && <span className="shrink-0 truncate text-zinc-400">· {location}</span>}
-              </div>
-              <blockquote className="mt-2 border-l-2 border-zinc-200 pl-2.5 text-xs leading-relaxed whitespace-pre-line text-zinc-600">
-                {c.excerpt}
-              </blockquote>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+        <span className="font-normal normal-case tracking-normal">
+          · {citations.length} passage{citations.length === 1 ? "" : "s"} from{" "}
+          {documentCount} document{documentCount === 1 ? "" : "s"}
+        </span>
+        <ChevronDown className={`size-3.5 transition-transform ${open ? "" : "-rotate-90"}`} />
+      </button>
+
+      {open && (
+        <div className="grid gap-2 lg:grid-cols-2">
+          {citations.map((citation) => (
+            <CitationCard
+              key={citation.ref}
+              id={`${idPrefix}-${citation.ref}`}
+              citation={citation}
+              document={documents.find((d) => d.id === citation.documentId)}
+              highlighted={highlighted === citation.ref}
+              expanded={expanded.has(citation.ref)}
+              onToggle={() => toggle(citation.ref)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

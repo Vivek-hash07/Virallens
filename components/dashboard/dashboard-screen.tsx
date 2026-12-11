@@ -1,6 +1,7 @@
 "use client";
 
 import { FileStack, Files, MessagesSquare } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { isProcessing, retryDocument, type LibraryDocument } from "@/lib/api/documents";
 import { useChats } from "@/lib/hooks/use-chats";
@@ -23,7 +24,9 @@ export function DashboardScreen() {
   const uploads = useUploadQueue();
 
   // Hold the selection by id, so the panel always shows fresh polled data.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // ?doc=<id> (e.g. "Open document" on a citation) opens that document.
+  const searchParams = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("doc"));
   const [pendingDelete, setPendingDelete] = useState<LibraryDocument | null>(null);
   const selected = documents.find((d) => d.id === selectedId) ?? null;
 
@@ -43,7 +46,7 @@ export function DashboardScreen() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-8">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
           Welcome back{user ? `, ${user.name.split(" ")[0]}` : ""}
         </h1>
       </header>

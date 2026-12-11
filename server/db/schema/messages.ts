@@ -20,8 +20,11 @@ export type MessageCitation = {
   documentTitle: string;
   page: number | null;
   heading: string | null;
-  /** A verified quote from the passage (PII-masked). */
+  /** Verified quote(s) from the passage (PII-masked). */
   excerpt: string;
+  /** The passage around the quote, so the user can check it in context (PII-masked). */
+  context?: string;
+  fileName?: string;
 };
 
 /**

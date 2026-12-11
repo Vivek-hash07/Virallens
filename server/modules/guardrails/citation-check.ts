@@ -117,6 +117,8 @@ export function checkCitations(
         page: source.page,
         heading: source.heading,
         excerpt: maskPii(verifiedQuote.get(sourceId)!.slice(0, 3).join(" … ")),
+        context: contextAround(source.text, verifiedQuote.get(sourceId)![0]),
+        fileName: source.fileName,
       };
     });
 
@@ -124,6 +126,34 @@ export function checkCitations(
 }
 
 const MAX_QUOTE_CHARS = 280;
+const CONTEXT_CHARS = 450;
+
+/**
+ * Up to ~900 characters of the passage centred on the quote, cut at line or
+ * word boundaries. The source text is already PII-masked.
+ */
+function contextAround(text: string, quote: string): string {
+  if (text.length <= CONTEXT_CHARS * 2) return text.trim();
+
+  const probe = quote.replace(/…$/, "").slice(0, 40).toLowerCase();
+  const at = Math.max(0, text.toLowerCase().indexOf(probe));
+  let start = Math.max(0, at - CONTEXT_CHARS);
+  let end = Math.min(text.length, at + probe.length + CONTEXT_CHARS);
+
+  // Prefer whole lines (table rows), else whole words.
+  const lineStart = text.lastIndexOf("\n", at);
+  if (lineStart > start) start = lineStart + 1;
+  else if (start > 0) start = text.indexOf(" ", start) + 1;
+  const lineEnd = text.indexOf("\n", at + probe.length);
+  if (lineEnd !== -1 && lineEnd < end) {
+    const nextBreak = text.lastIndexOf("\n", end);
+    end = nextBreak > lineEnd ? nextBreak : end;
+  } else if (end < text.length) {
+    end = text.lastIndexOf(" ", end);
+  }
+
+  return `${start > 0 ? "… " : ""}${text.slice(start, end).trim()}${end < text.length ? " …" : ""}`;
+}
 
 function truncateQuote(quote: string): string {
   if (quote.length <= MAX_QUOTE_CHARS) return quote;
