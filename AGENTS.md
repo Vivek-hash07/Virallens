@@ -141,6 +141,17 @@ question's `AnswerRunContext` (no shared state between users):
   citations: [{ sourceId, quote }] }`.
 - **Middleware, in order:** InputGuardrail → piiMiddleware ×4 →
   modelCallLimit (6 per question) → modelRetry (2) → OutputGuardrail.
+- **Structured-output errors never retry inside the graph.** In langchain
+  1.6.11, `toolStrategy`'s default retry (`Command({ goto })`) runs alongside
+  the model node's fixed edge to the afterModel middleware. With two or more
+  afterModel middlewares (we have five), that crashes with `InvalidUpdateError`
+  on `jumpTo`. So: `toolStrategy(..., { handleError: false })`, modelRetry
+  skips these errors (`retryOn`) and rethrows (`onFailure: "error"`), and
+  `answering.service` retries once with `answer-fallback.ts` (one direct
+  `withStructuredOutput` call over the passages already in `ctx.sources`,
+  then `verifyDraft`). Keep the LLM schema free of limits the model can
+  break (no `.max()`). Enforce limits in code (`citation-check.ts` caps
+  draft citations at 20).
 - Context = the user's **earlier questions only**, never earlier answers.
   Old answers may hold facts from deleted or superseded documents.
 - `recursionLimit: 100`: it counts graph nodes (about 12 middleware nodes

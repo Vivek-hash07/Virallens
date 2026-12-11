@@ -23,9 +23,11 @@ export const answerDraftSchema = z.object({
           ),
       }),
     )
-    .max(12)
+    // No .max() here: a schema violation makes LangChain retry through a
+    // code path that crashes this agent (see answer-agent.ts). The number of
+    // citations is capped in code instead (citation-check.ts).
     .describe(
-      "One entry per claim: each fact you state gets an entry with the exact quote that supports it. The same passage may appear in several entries with different quotes. Empty unless outcome is 'answered'.",
+      "One entry per claim: each fact you state gets an entry with the exact quote that supports it. The same passage may appear in several entries with different quotes. Aim for at most 12 entries. Empty unless outcome is 'answered'.",
     ),
 });
 

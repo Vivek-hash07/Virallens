@@ -3,7 +3,9 @@ import { getLogger } from "../../lib/logger";
 import type { PublicMessage } from "../chats/chats.types";
 import { listSearchableDocuments } from "../documents/documents.repository";
 import { looksLikePromptInjection } from "../guardrails/injection.patterns";
+import { verifyDraft } from "../guardrails/output-guard.middleware";
 import { buildAnswerAgent } from "./answer-agent";
+import { draftFromRetrievedPassages, isStructuredOutputError } from "./answer-fallback";
 import { QUESTION_CLOSE, QUESTION_OPEN } from "./question-format";
 import type { AnswerProgress, AnswerRunContext, FinalAnswer } from "./answering.types";
 
@@ -95,23 +97,38 @@ export async function answerQuestion(params: {
     return NO_DOCUMENTS;
   }
 
+  const questionMessage = buildQuestionMessage(params.question, params.history);
+  // One deadline for the whole answer, fallback included.
+  const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+
   try {
     const agent = buildAnswerAgent(ctx);
-    await agent.invoke(
-      {
-        messages: [buildQuestionMessage(params.question, params.history)],
-      },
-      {
-        runName: "answer_question",
-        tags: ["answering"],
-        metadata: { conversationId: params.conversationId, documents: documents.length },
-        // Counts graph nodes, not model calls. Every step passes through
-        // ~12 middleware nodes. The real cap on work is
-        // modelCallLimitMiddleware (see answer-agent.ts).
-        recursionLimit: 100,
-        signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
-      },
-    );
+    try {
+      await agent.invoke(
+        { messages: [questionMessage] },
+        {
+          runName: "answer_question",
+          tags: ["answering"],
+          metadata: { conversationId: params.conversationId, documents: documents.length },
+          // Counts graph nodes, not model calls. Every step passes through
+          // ~12 middleware nodes. The real cap on work is
+          // modelCallLimitMiddleware (see answer-agent.ts).
+          recursionLimit: 100,
+          signal,
+        },
+      );
+    } catch (err) {
+      // The agent's final structured answer was rejected (invalid or
+      // duplicated). Retry once without the agent, from the passages it
+      // already retrieved. Any other error goes to the outer catch.
+      if (!isStructuredOutputError(err)) throw err;
+      log().warn(
+        { err, conversationId: params.conversationId, sources: ctx.sources.size },
+        "agent's structured answer was rejected, retrying without the agent",
+      );
+      const draft = await draftFromRetrievedPassages(ctx, questionMessage, signal);
+      ctx.verifiedResult = await verifyDraft(draft, ctx);
+    }
 
     const result = ctx.guardResult ?? ctx.verifiedResult ?? ERROR_ANSWER;
 

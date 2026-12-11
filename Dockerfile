@@ -25,6 +25,8 @@ ENV NODE_ENV=production \
 RUN apt-get update && apt-get install -y --no-install-recommends procps \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app
+# The app runs as `node` and Next.js writes its page cache under .next.
+RUN chown -R node:node /app/.next
 EXPOSE 3000
 # Runs as root just long enough to make /app/data writable, then switches to
 # the `node` user and starts Chroma and the app (see docker/entrypoint.sh).

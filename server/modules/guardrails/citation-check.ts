@@ -14,6 +14,7 @@ import { maskPii } from "./pii.rules";
 type DraftCitation = { sourceId: string; quote: string };
 
 const MARKER = /\[\s*(S\d+(?:\s*,\s*S\d+)*)\s*\]/g;
+const MAX_DRAFT_CITATIONS = 20;
 
 function normalize(text: string): string {
   return text
@@ -66,8 +67,10 @@ export function checkCitations(
   // 1. Keep only citations whose quote really is in a retrieved passage.
   //    Several verified quotes from one passage are merged into its excerpt.
   const verifiedQuote = new Map<string, string[]>();
-  let dropped = 0;
-  for (const citation of draftCitations) {
+  // The model is asked for at most 12, but the schema doesn't enforce it.
+  // Extra citations are dropped (and counted) rather than rejecting the answer.
+  let dropped = Math.max(0, draftCitations.length - MAX_DRAFT_CITATIONS);
+  for (const citation of draftCitations.slice(0, MAX_DRAFT_CITATIONS)) {
     const sourceId = citation.sourceId.trim().toUpperCase();
     const source = sources.get(sourceId);
     if (!source || !quoteMatches(citation.quote, source.text)) {
