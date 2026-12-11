@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import {
   ACCEPTED_EXTENSIONS,
@@ -54,7 +54,17 @@ function validate(file: File): string | null {
   return null;
 }
 
-export function useUploadQueue() {
+export function useUploadQueue(
+  options: {
+    /** Called with each document once its upload is accepted. */
+    onUploaded?: (document: LibraryDocument) => void;
+  } = {},
+) {
+  // A ref, so the callback can change without restarting uploads.
+  const onUploaded = useRef(options.onUploaded);
+  useEffect(() => {
+    onUploaded.current = options.onUploaded;
+  });
   const { mutate } = useSWRConfig();
   const [items, setItems] = useState<UploadItem[]>([]);
   const counter = useRef(0);
@@ -73,12 +83,13 @@ export function useUploadQueue() {
     async (id: string, file: File, targetDocumentId?: string) => {
       patch(id, { status: "uploading", progress: 0, targetDocumentId });
       try {
-        await uploadDocument({
+        const document = await uploadDocument({
           file,
           documentId: targetDocumentId,
           onProgress: (progress) => patch(id, { progress }),
         });
         patch(id, { status: "processing", progress: 1 });
+        onUploaded.current?.(document);
         await mutate(DOCUMENTS_KEY);
         setTimeout(() => remove(id), DONE_LINGER_MS);
       } catch (err) {

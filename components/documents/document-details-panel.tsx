@@ -69,7 +69,7 @@ export function DocumentDetailsPanel({
               variant="accent"
               disabled={!document.current}
               loading={starting}
-              onClick={() => void startChat()}
+              onClick={() => void startChat({ documentIds: [document.id] })}
             >
               {!starting && <MessageSquarePlus className="size-4" />} Ask
             </Button>
@@ -128,7 +128,9 @@ export function DocumentDetailsPanel({
                     <li key={question}>
                       <button
                         type="button"
-                        onClick={() => void startChat(question)}
+                        onClick={() =>
+                          void startChat({ question, documentIds: [document.id] })
+                        }
                         className="group flex w-full items-start justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2.5 text-left text-sm text-zinc-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-900"
                       >
                         {question}

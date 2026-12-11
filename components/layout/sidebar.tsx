@@ -4,7 +4,8 @@ import { FileText, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { deleteChat, type Chat } from "@/lib/api/chats";
+import { useSWRConfig } from "swr";
+import { chatKey, deleteChat, updateChat, type Chat } from "@/lib/api/chats";
 import type { User } from "@/lib/api/auth";
 import { useChats } from "@/lib/hooks/use-chats";
 import { useStartChat } from "@/lib/hooks/use-start-chat";
@@ -29,6 +30,20 @@ export function Sidebar({
   const { startChat, starting } = useStartChat();
   const [pendingDelete, setPendingDelete] = useState<Chat | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const { mutate } = useSWRConfig();
+
+  async function rename(chat: Chat, title: string) {
+    await refresh(
+      (list) => list?.map((c) => (c.id === chat.id ? { ...c, title } : c)),
+      { revalidate: false },
+    );
+    try {
+      await updateChat(chat.id, { title });
+    } finally {
+      void refresh();
+      void mutate(chatKey(chat.id));
+    }
+  }
 
   async function confirmDelete() {
     if (!pendingDelete) return;
@@ -94,6 +109,7 @@ export function Sidebar({
                 key={chat.id}
                 chat={chat}
                 active={pathname === `/chats/${chat.id}`}
+                onRename={rename}
                 onDelete={setPendingDelete}
               />
             ))

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { db } from "../../db/client";
 import {
   conversations,
@@ -7,6 +7,7 @@ import {
   type Message,
   type MessageCitation,
   type MessageRole,
+  type TitleSource,
 } from "../../db/schema";
 
 // Every function takes userId and filters on it: one user can never read or
@@ -43,27 +44,58 @@ export async function findConversation(
 
 export async function createConversation(
   userId: string,
-  title?: string,
+  options: { title?: string; documentIds?: string[] | null } = {},
 ): Promise<Conversation> {
   const [row] = await db
     .insert(conversations)
-    .values({ userId, ...(title && { title }) })
+    .values({
+      userId,
+      ...(options.title && { title: options.title, titleSource: "user" as const }),
+      documentIds: options.documentIds ?? null,
+    })
     .returning();
   return row;
 }
 
-export async function renameConversation(
+export async function updateConversation(
+  userId: string,
+  conversationId: string,
+  patch: {
+    title?: string;
+    titleSource?: TitleSource;
+    documentIds?: string[] | null;
+  },
+): Promise<Conversation | undefined> {
+  const [row] = await db
+    .update(conversations)
+    .set(patch)
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        eq(conversations.userId, userId),
+      ),
+    )
+    .returning();
+  return row;
+}
+
+/**
+ * Sets a generated title, unless the user has renamed the chat in the
+ * meantime (that check is part of the UPDATE, so it can't race).
+ */
+export async function setAutoTitle(
   userId: string,
   conversationId: string,
   title: string,
 ): Promise<Conversation | undefined> {
   const [row] = await db
     .update(conversations)
-    .set({ title })
+    .set({ title, titleSource: "auto" })
     .where(
       and(
         eq(conversations.id, conversationId),
         eq(conversations.userId, userId),
+        ne(conversations.titleSource, "user"),
       ),
     )
     .returning();

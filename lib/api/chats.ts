@@ -11,6 +11,8 @@ export type Citation = {
 export type Chat = {
   id: string;
   title: string;
+  /** Documents this chat answers from. Null means all documents. */
+  documentIds: string[] | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -31,10 +33,12 @@ export async function listChats(): Promise<Chat[]> {
   return chats;
 }
 
-export async function createChat(title?: string): Promise<Chat> {
+export async function createChat(
+  options: { title?: string; documentIds?: string[] } = {},
+): Promise<Chat> {
   const { chat } = await apiFetch<{ chat: Chat }>(CHATS_KEY, {
     method: "POST",
-    json: title ? { title } : {},
+    json: options,
   });
   return chat;
 }
@@ -45,12 +49,26 @@ export async function getChat(
   return apiFetch(chatKey(chatId));
 }
 
-export async function renameChat(chatId: string, title: string): Promise<Chat> {
+/** Rename and/or change the documents a chat uses (null = all documents). */
+export async function updateChat(
+  chatId: string,
+  patch: { title?: string; documentIds?: string[] | null },
+): Promise<Chat> {
   const { chat } = await apiFetch<{ chat: Chat }>(chatKey(chatId), {
     method: "PATCH",
-    json: { title },
+    json: patch,
   });
   return chat;
+}
+
+export async function sendChatMessage(
+  chatId: string,
+  content: string,
+): Promise<{ message: ChatMessage; chat: Chat }> {
+  return apiFetch(`${chatKey(chatId)}/messages`, {
+    method: "POST",
+    json: { content },
+  });
 }
 
 export async function deleteChat(chatId: string): Promise<void> {

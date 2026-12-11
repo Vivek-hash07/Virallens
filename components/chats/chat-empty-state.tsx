@@ -1,19 +1,23 @@
 "use client";
 
 import { ArrowUpRight, FileUp, MessagesSquare } from "lucide-react";
-import Link from "next/link";
 import type { LibraryDocument } from "@/lib/api/documents";
 
-/** Suggestions come from the overviews generated for the user's documents. */
+/**
+ * Shown before the first message. Suggestions come from the overviews of the
+ * documents this chat uses.
+ */
 export function ChatEmptyState({
   documents,
   onPick,
+  onAttach,
 }: {
+  /** The ready documents in this chat's scope. */
   documents: LibraryDocument[];
   onPick: (question: string) => void;
+  onAttach: () => void;
 }) {
-  const ready = documents.filter((d) => d.current);
-  const suggestions = ready
+  const suggestions = documents
     .flatMap((d) =>
       (d.overview?.suggestedQuestions ?? [])
         .slice(0, 2)
@@ -21,24 +25,25 @@ export function ChatEmptyState({
     )
     .slice(0, 4);
 
-  if (ready.length === 0) {
+  if (documents.length === 0) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
         <div className="grid size-12 place-items-center rounded-2xl bg-amber-50 text-amber-600">
           <FileUp className="size-6" />
         </div>
         <h2 className="mt-4 text-lg font-semibold text-zinc-900">
-          Upload a document first
+          Add a document to get started
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
-          Answers come only from your documents, so add one to get started.
+          Answers come only from your documents.
         </p>
-        <Link
-          href="/"
+        <button
+          type="button"
+          onClick={onAttach}
           className="mt-5 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
         >
-          Go to documents
-        </Link>
+          Upload a document
+        </button>
       </div>
     );
   }
@@ -51,10 +56,6 @@ export function ChatEmptyState({
       <h2 className="mt-4 text-lg font-semibold text-zinc-900">
         Ask anything about your documents
       </h2>
-      <p className="mt-1 text-sm text-zinc-500">
-        Searching {ready.length} document{ready.length === 1 ? "" : "s"}. If
-        the answer isn&apos;t in them, you&apos;ll be told so. No guessing.
-      </p>
 
       {suggestions.length > 0 && (
         <div className="mt-8 grid w-full gap-2 text-left sm:grid-cols-2">

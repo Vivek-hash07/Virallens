@@ -1,18 +1,28 @@
 "use client";
 
+import { Files } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSWRConfig } from "swr";
+import {
+  CHATS_KEY,
+  sendChatMessage,
+  updateChat,
+  type ChatMessage as Message,
+} from "@/lib/api/chats";
+import { ACCEPTED_EXTENSIONS } from "@/lib/api/documents";
 import { useChat } from "@/lib/hooks/use-chats";
 import { useDocuments } from "@/lib/hooks/use-documents";
+import { useUploadQueue } from "@/lib/hooks/use-upload-queue";
+import { clientLogger } from "@/lib/logger";
+import { UploadQueue } from "../documents/upload-queue";
 import { Alert } from "../ui/alert";
 import { Spinner } from "../ui/spinner";
 import { ChatComposer } from "./chat-composer";
+import { ChatDocumentsPanel } from "./chat-documents-panel";
 import { ChatEmptyState } from "./chat-empty-state";
 import { ChatMessage } from "./chat-message";
-
-// Answering (retrieval + LangGraph agent) is the next module to build. The
-// chat UI, history and memory are wired up already.
-const ANSWERING_AVAILABLE = false;
+import { PendingAnswerNote } from "./pending-answer-note";
 
 /** Remounts the screen per chat, so drafts and scroll state don't carry over. */
 export function ChatRoute() {
@@ -22,10 +32,91 @@ export function ChatRoute() {
 
 function ChatScreen({ chatId }: { chatId: string }) {
   const searchParams = useSearchParams();
-  const { chat, messages, isLoading, error } = useChat(chatId);
+  const { mutate } = useSWRConfig();
+  const { chat, messages, isLoading, error, refresh } = useChat(chatId);
   const { documents } = useDocuments();
+
   // Pre-filled from "Ask" buttons (?q=...).
   const [draft, setDraft] = useState(searchParams.get("q") ?? "");
+  const [sending, setSending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  // null: default (open on large screens, closed on small ones).
+  const [panelOpen, setPanelOpen] = useState<boolean | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const scope = chat?.documentIds ?? null;
+  // Read by the upload callback, which outlives a single render.
+  const scopeRef = useRef(scope);
+  useEffect(() => {
+    scopeRef.current = scope;
+  });
+
+  const uploads = useUploadQueue({
+    // Something uploaded from inside a chat is meant for that chat. If the
+    // chat is limited to some documents, add the new one to them.
+    onUploaded: (document) => {
+      const current = scopeRef.current;
+      if (current && !current.includes(document.id)) {
+        void changeScope([...current, document.id]);
+      }
+    },
+  });
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length]);
+
+  async function changeScope(next: string[] | null) {
+    setActionError(null);
+    await refresh(
+      (data) => data && { ...data, chat: { ...data.chat, documentIds: next } },
+      { revalidate: false },
+    );
+    try {
+      await updateChat(chatId, { documentIds: next });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Couldn't update documents.");
+    } finally {
+      void refresh();
+    }
+  }
+
+  async function send(content: string) {
+    setSending(true);
+    setActionError(null);
+    setDraft("");
+
+    const optimistic: Message = {
+      id: `pending-${Date.now()}`,
+      role: "user",
+      content,
+      citations: [],
+      createdAt: new Date().toISOString(),
+    };
+    await refresh(
+      (data) => data && { ...data, messages: [...data.messages, optimistic] },
+      { revalidate: false },
+    );
+
+    try {
+      await sendChatMessage(chatId, content);
+      // The first message names the chat, so refresh the sidebar too.
+      await Promise.all([refresh(), mutate(CHATS_KEY)]);
+    } catch (err) {
+      clientLogger.warn("send failed", { chatId });
+      setDraft(content);
+      setActionError(err instanceof Error ? err.message : "Couldn't send.");
+      void refresh();
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function togglePanel() {
+    const isLarge = window.matchMedia("(min-width: 1024px)").matches;
+    setPanelOpen((open) => !(open ?? isLarge));
+  }
 
   if (isLoading) {
     return (
@@ -43,43 +134,104 @@ function ChatScreen({ chatId }: { chatId: string }) {
     );
   }
 
+  const inScope = documents.filter(
+    (d) => d.current && (scope === null || scope.includes(d.id)),
+  );
+  const scopeLabel =
+    scope === null
+      ? "All documents"
+      : `${scope.length} document${scope.length === 1 ? "" : "s"}`;
+  const awaitingAnswer = messages.at(-1)?.role === "user" && !sending;
+
+  const panelClass =
+    panelOpen === null
+      ? "hidden lg:flex"
+      : panelOpen
+        ? "fixed inset-y-0 right-0 z-30 flex shadow-2xl lg:static lg:shadow-none"
+        : "hidden";
+
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center border-b border-zinc-200 bg-white/80 px-6 backdrop-blur">
-        <h1 className="truncate text-sm font-semibold text-zinc-900">
-          {chat.title}
-        </h1>
-      </header>
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white/80 px-6 backdrop-blur">
+          <h1 className="truncate text-sm font-semibold text-zinc-900">
+            {chat.title}
+          </h1>
+          <button
+            type="button"
+            onClick={togglePanel}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+          >
+            <Files className="size-4" /> Documents
+          </button>
+        </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-          {messages.length === 0 ? (
-            <ChatEmptyState documents={documents} onPick={setDraft} />
-          ) : (
-            <div className="space-y-6">
-              {messages.map((message) => (
-                <ChatMessage key={message.id} message={message} />
-              ))}
-            </div>
-          )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
+            {messages.length === 0 ? (
+              <ChatEmptyState
+                documents={inScope}
+                onPick={setDraft}
+                onAttach={() => fileInput.current?.click()}
+              />
+            ) : (
+              <div className="space-y-6">
+                {messages.map((message) => (
+                  <ChatMessage key={message.id} message={message} />
+                ))}
+                {awaitingAnswer && <PendingAnswerNote />}
+              </div>
+            )}
+            <div ref={bottom} />
+          </div>
+        </div>
+
+        <div className="shrink-0 space-y-2 bg-gradient-to-t from-zinc-50 via-zinc-50 to-transparent px-4 pt-2 pb-4 sm:px-6">
+          <div className="mx-auto max-w-3xl space-y-2">
+            {actionError && <Alert>{actionError}</Alert>}
+            <UploadQueue
+              items={uploads.items}
+              onDecide={uploads.decide}
+              onDismiss={uploads.dismiss}
+            />
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={(content) => void send(content)}
+              onAttach={() => fileInput.current?.click()}
+              scopeLabel={scopeLabel}
+              onScopeClick={() => setPanelOpen(true)}
+              sending={sending}
+            />
+          </div>
         </div>
       </div>
 
-      <div className="shrink-0 bg-gradient-to-t from-zinc-50 via-zinc-50 to-transparent px-4 pt-2 pb-4 sm:px-6">
-        <div className="mx-auto max-w-3xl">
-          <ChatComposer
-            value={draft}
-            onChange={setDraft}
-            onSubmit={() => {}}
-            disabled={!ANSWERING_AVAILABLE}
-            notice={
-              ANSWERING_AVAILABLE
-                ? undefined
-                : "Answering is the next step to build. Your documents are already indexed and searchable."
-            }
-          />
-        </div>
-      </div>
+      <aside
+        className={`w-80 shrink-0 flex-col border-l border-zinc-200 bg-white ${panelClass}`}
+      >
+        <ChatDocumentsPanel
+          documents={documents}
+          scope={scope}
+          onScopeChange={(next) => void changeScope(next)}
+          onAttach={() => fileInput.current?.click()}
+          onAsk={setDraft}
+          onClose={() => setPanelOpen(false)}
+        />
+      </aside>
+
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        accept={ACCEPTED_EXTENSIONS.join(",")}
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) uploads.addFiles(files, documents);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }

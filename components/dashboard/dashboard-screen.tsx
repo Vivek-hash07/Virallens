@@ -46,10 +46,6 @@ export function DashboardScreen() {
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
           Welcome back{user ? `, ${user.name.split(" ")[0]}` : ""}
         </h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Upload your documents, then ask questions in plain language. Every
-          answer shows where it came from.
-        </p>
       </header>
 
       <div className="grid gap-3 sm:grid-cols-3">

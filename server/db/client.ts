@@ -8,6 +8,9 @@ import * as schema from "./schema";
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   max: 10,
+  // Fail fast on a dead network, instead of waiting on the OS TCP timeout.
+  connectionTimeoutMillis: 10_000,
+  idleTimeoutMillis: 30_000,
 });
 
 // Without this listener, an idle client losing its connection (e.g. Neon

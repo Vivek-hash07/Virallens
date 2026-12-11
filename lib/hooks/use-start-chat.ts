@@ -8,7 +8,7 @@ import { clientLogger } from "../logger";
 
 /**
  * Creates a chat and opens it. Pass a question to pre-fill the composer,
- * e.g. from a document's suggested questions.
+ * and documentIds to limit the chat to those documents (default: all).
  */
 export function useStartChat() {
   const router = useRouter();
@@ -16,10 +16,11 @@ export function useStartChat() {
   const [starting, setStarting] = useState(false);
 
   const startChat = useCallback(
-    async (question?: string) => {
+    async (options: { question?: string; documentIds?: string[] } = {}) => {
+      const { question, documentIds } = options;
       setStarting(true);
       try {
-        const chat = await createChat();
+        const chat = await createChat({ documentIds });
         await mutate(CHATS_KEY);
         const query = question ? `?q=${encodeURIComponent(question)}` : "";
         router.push(`/chats/${chat.id}${query}`);

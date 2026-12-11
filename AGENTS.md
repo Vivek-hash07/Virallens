@@ -147,6 +147,26 @@ or deletes from Chroma.
 to the user's current version ids, read from Postgres at query time.** That
 way a stale chunk can never surface, even if a cleanup failed.
 
+### Chats: scope and titles
+
+- `conversations.document_ids` (jsonb) is the chat's **document scope**.
+  `null` means all of the user's documents, including later uploads. Set it
+  through `PATCH /api/chats/:id { documentIds }` or at creation.
+  `chats.service.resolveScope` rejects ids the user doesn't own. On read,
+  ids of deleted documents are dropped (`withLiveScope`). **Retrieval must
+  apply this scope** on top of the userId + current-version filter.
+- `POST /api/chats/:id/messages { content }` stores the user message (via
+  chat memory). Answer generation plugs in here next.
+- Titles: `conversations.title_source` is `default | auto | user`. The
+  first message of a `default` chat is named by `chat-title.service.ts`
+  (zod structured output, 8s timeout, falls back to the first words).
+  `setAutoTitle` never overwrites a `user` title, and that check is part of
+  the UPDATE. Renaming through PATCH sets `user`.
+- UI: the chat screen has a documents panel on the right (checkboxes =
+  scope, expandable summary and suggested questions), and a `+` in the
+  composer that uploads through `useUploadQueue`. A document uploaded in a
+  chat with an explicit scope is added to that scope.
+
 ### Chat memory
 
 `chats/chat-memory.service.ts`: write-through to Postgres (`messages`), then
@@ -307,7 +327,9 @@ After changing routes, run `npx next typegen` if `LayoutProps`/`PageProps`
 types are missing.
 
 Don't use `drizzle-kit migrate`: it hangs before connecting to Prisma
-Postgres. Use `npm run db:migrate`.
+Postgres. Use `npm run db:migrate`. Startup migrations retry 4 times with
+backoff, and the pg pool has a 10s connect timeout, because the hosted DB
+connection can be flaky.
 
 ## Rules for agents
 

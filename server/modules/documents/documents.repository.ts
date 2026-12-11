@@ -72,6 +72,19 @@ export async function findDocumentWithVersions(
  * Finds a live version with this exact content: either a document's current
  * version, or one still being processed. Used to stop duplicate uploads.
  */
+/** The subset of `documentIds` that exist and belong to the user. */
+export async function findOwnedDocumentIds(
+  userId: string,
+  documentIds: string[],
+): Promise<string[]> {
+  if (documentIds.length === 0) return [];
+  const rows = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(eq(documents.userId, userId), inArray(documents.id, documentIds)));
+  return rows.map((r) => r.id);
+}
+
 export async function findLiveVersionByHash(
   userId: string,
   contentHash: string,
