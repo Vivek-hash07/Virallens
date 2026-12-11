@@ -4,6 +4,16 @@ import { getLogger } from "../lib/logger";
 
 const log = () => getLogger("redis");
 
+/** Host and port only: hosted Redis URLs carry the password. */
+function redisTarget(): string {
+  try {
+    const url = new URL(env.REDIS_URL);
+    return `${url.hostname}:${url.port || "6379"}`;
+  } catch {
+    return "(invalid REDIS_URL)";
+  }
+}
+
 /**
  * Redis caches the recent message window of each conversation, so the chat
  * agent can read memory without a Postgres round trip. It's only a cache:
@@ -28,7 +38,7 @@ redis.on("error", (err: Error) => {
   if (Date.now() - lastErrorLoggedAt > 30_000) {
     lastErrorLoggedAt = Date.now();
     log().warn(
-      { err, url: env.REDIS_URL },
+      { err, target: redisTarget() },
       "Redis unavailable, chat memory falls back to Postgres. Is `docker compose up -d redis` running?",
     );
   }
